@@ -1,0 +1,88 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}MediFlow{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-icon">✚</span>
+            <span>MediFlow</span>
+        </div>
+
+        <p class="nav-heading">MAIN MENU</p>
+
+        <nav>
+            <a href="{{ url_for('main.index') }}" class="nav-link">
+                ▦ Dashboard
+            </a>
+            <a href="{{ url_for('main.patients') }}" class="nav-link">
+                ♙ Patients
+            </a>
+            <a href="{{ url_for('main.doctors') }}" class="nav-link">
+                ⚕ Doctors
+            </a>
+            <a href="{{ url_for('main.appointments') }}" class="nav-link">
+                 ▣ Appointments
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <span>Hospital Management</span>
+            <small>Local deployment</small>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h2>{% block page_heading %}Dashboard{% endblock %}</h2>
+                <p>Hospital Management & Billing System</p>
+            </div>
+
+            <div class="topbar-actions">
+                <div class="system-status">
+                    <span class="status-dot"></span>
+                    System Online
+                </div>
+
+                {% if current_user.is_authenticated %}
+                    <div class="user-menu">
+                        <span>{{ current_user.username }}</span>
+
+                        <form method="POST"
+                              action="{{ url_for('main.logout') }}">
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token() }}">
+
+                            <button type="submit"
+                                    class="btn logout-button">
+                                Logout
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        </header>
+
+        <section class="content-area">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert {{ category }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </section>
+    </main>
+</body>
+</html>

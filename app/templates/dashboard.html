@@ -1,0 +1,107 @@
+
+{% extends "base.html" %}
+
+{% block title %}Dashboard | MediFlow{% endblock %}
+{% block page_heading %}Dashboard Overview{% endblock %}
+
+{% block content %}
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <p>Total Patients</p>
+        <h3>{{ total_patients }}</h3>
+    </div>
+
+    <div class="stat-card">
+        <p>Available Doctors</p>
+        <h3>{{ total_doctors }}</h3>
+    </div>
+
+    <div class="stat-card">
+        <p>Appointments</p>
+        <h3>{{ total_appointments }}</h3>
+    </div>
+
+    <div class="stat-card">
+        <p>Total Invoices</p>
+        <h3>{{ total_invoices }}</h3>
+    </div>
+
+</div>
+
+<div class="panel">
+    <h3>Welcome to MediFlow</h3>
+    <p>
+        Manage hospital operations, patient records,
+        appointments and billing from one centralized dashboard.
+    </p>
+</div>
+
+<div class="panel" style="margin-top: 22px;">
+    <h3>Recent Patients</h3>
+
+    {% if recent_patients %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Patient ID</th>
+                    <th>Patient Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for patient in recent_patients %}
+                <tr>
+                    <td>#{{ patient.id }}</td>
+                    <td>{{ patient.full_name }}</td>
+                    <td>{{ patient.phone }}</td>
+                    <td>{{ patient.email or "-" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No patients registered yet. Add your first patient to get started.</p>
+    {% endif %}
+</div>
+
+
+<div class="panel" style="margin-top: 22px;">
+    <div class="section-header">
+        <h3>Upcoming Appointments</h3>
+        <a href="{{ url_for('main.appointments') }}" class="btn">View All</a>
+    </div>
+
+    {% if upcoming_appointments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Date & Time</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for appointment in upcoming_appointments %}
+                <tr>
+                    <td>{{ appointment.patient.full_name }}</td>
+                    <td>{{ appointment.doctor.name }}</td>
+                    <td>{{ appointment.scheduled_at.strftime("%d %b %Y, %I:%M %p") }}</td>
+                    <td>{{ appointment.status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No upcoming appointments. Schedule one from the Appointments page.</p>
+    {% endif %}
+</div>
+
+{% endblock %}

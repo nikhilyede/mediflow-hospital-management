@@ -1,0 +1,159 @@
+
+{% extends "base.html" %}
+
+{% block title %}Patients | MediFlow{% endblock %}
+{% block page_heading %}Patient Management{% endblock %}
+
+{% block content %}
+
+<div class="panel">
+    <h3>Register New Patient</h3>
+    <p>Enter the patient's basic information below.</p>
+
+    <form method="POST" class="form-card">
+
+        <input
+            type="hidden"
+            name="csrf_token"
+            value="{{ csrf_token() }}"
+        >
+
+        <div class="form-group">
+            <label for="full_name">Full Name *</label>
+
+            <input
+                type="text"
+                id="full_name"
+                name="full_name"
+                maxlength="120"
+                placeholder="Enter patient name"
+                required
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="phone">Phone Number *</label>
+
+            <input
+                type="tel"
+                id="phone"
+                name="phone"
+                maxlength="30"
+                placeholder="Enter phone number"
+                required
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="email">Email Address</label>
+
+            <input
+                type="email"
+                id="email"
+                name="email"
+                maxlength="120"
+                placeholder="Enter email address"
+            >
+        </div>
+
+        <button type="submit" class="btn">
+            Register Patient
+        </button>
+
+    </form>
+</div>
+
+
+<div class="panel" style="margin-top: 22px;">
+
+    <h3>Registered Patients ({{ patients|length }})</h3>
+
+    <div class="table-wrap">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Patient ID</th>
+                    <th>Full Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for patient in patients %}
+
+                <tr>
+                    <td>#{{ patient.id }}</td>
+
+                    <td>{{ patient.full_name }}</td>
+
+                    <td>{{ patient.phone }}</td>
+
+                    <td>{{ patient.email or "-" }}</td>
+
+                    <td>
+
+                        <a
+                            href="{{ url_for(
+                                'main.edit_patient',
+                                patient_id=patient.id
+                            ) }}"
+                            class="btn"
+                        >
+                            Edit
+                        </a>
+
+                        <form
+                            method="POST"
+                            action="{{ url_for(
+                                'main.delete_patient',
+                                patient_id=patient.id
+                            ) }}"
+                            style="display:inline;"
+                            onsubmit="return confirm(
+                                'Are you sure you want to delete this patient?'
+                            );"
+                        >
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="{{ csrf_token() }}"
+                            >
+
+                            <button
+                                type="submit"
+                                class="btn"
+                                style="background:#dc2626;"
+                            >
+                                Delete
+                            </button>
+
+                        </form>
+
+                    </td>
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="5">
+                        No patients registered yet.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

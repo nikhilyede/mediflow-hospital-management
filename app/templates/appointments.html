@@ -1,0 +1,137 @@
+
+{% extends "base.html" %}
+
+{% block title %}Appointments | MediFlow{% endblock %}
+{% block page_heading %}Appointments{% endblock %}
+
+{% block content %}
+
+<div class="panel appointment-form-panel">
+    <h3>Schedule New Appointment</h3>
+
+    {% if patients and doctors %}
+    <form method="POST" action="{{ url_for('main.appointments') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="appointment-form-grid">
+            <div class="form-group">
+                <label for="patient_id">Select Patient</label>
+                <select id="patient_id" name="patient_id" required>
+                    <option value="">Choose patient</option>
+                    {% for patient in patients %}
+                    <option value="{{ patient.id }}">
+                        {{ patient.full_name }} — #{{ patient.id }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="doctor_id">Select Doctor</label>
+                <select id="doctor_id" name="doctor_id" required>
+                    <option value="">Choose doctor</option>
+                    {% for doctor in doctors %}
+                    <option value="{{ doctor.id }}">
+                        {{ doctor.name }} — {{ doctor.specialty }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="scheduled_at">Appointment Date & Time</label>
+                <input
+                    type="datetime-local"
+                    id="scheduled_at"
+                    name="scheduled_at"
+                    required
+                >
+            </div>
+        </div>
+
+        <button type="submit" class="btn">
+            Schedule Appointment
+        </button>
+    </form>
+    {% else %}
+        <p>
+            You need at least one patient and one doctor before
+            scheduling an appointment.
+        </p>
+    {% endif %}
+</div>
+
+<div class="panel appointment-list-panel">
+    <h3>Appointment Records</h3>
+
+    {% if appointments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Date & Time</th>
+                    <th>Status</th>
+                    <th>Update Status</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for appointment in appointments %}
+                <tr>
+                    <td>#{{ appointment.id }}</td>
+                    <td>{{ appointment.patient.full_name }}</td>
+                    <td>{{ appointment.doctor.name }}</td>
+                    <td>
+                        {{ appointment.scheduled_at.strftime("%d %b %Y, %I:%M %p") }}
+                    </td>
+                    <td>
+                        <span class="appointment-status status-{{ appointment.status|lower }}">
+                            {{ appointment.status }}
+                        </span>
+                    </td>
+                    <td>
+                        <form
+                            method="POST"
+                            action="{{ url_for('main.update_appointment_status', appointment_id=appointment.id) }}"
+                            class="status-update-form"
+                        >
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="{{ csrf_token() }}"
+                            >
+
+                            <select name="status" aria-label="Appointment status">
+                                <option value="Scheduled"
+                                    {% if appointment.status == "Scheduled" %}selected{% endif %}>
+                                    Scheduled
+                                </option>
+                                <option value="Completed"
+                                    {% if appointment.status == "Completed" %}selected{% endif %}>
+                                    Completed
+                                </option>
+                                <option value="Cancelled"
+                                    {% if appointment.status == "Cancelled" %}selected{% endif %}>
+                                    Cancelled
+                                </option>
+                            </select>
+
+                            <button type="submit" class="btn">
+                                Save
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p>No appointments have been scheduled yet.</p>
+    {% endif %}
+</div>
+
+{% endblock %}

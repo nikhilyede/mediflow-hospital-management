@@ -1,0 +1,40 @@
+
+{% extends "base.html" %}
+
+{% block title %}Doctors | MediFlow{% endblock %}
+{% block page_heading %}Doctors{% endblock %}
+
+{% block content %}
+
+<div class="panel">
+    <h3>Medical Team</h3>
+    <p>Doctors registered in the MediFlow system.</p>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Doctor ID</th>
+                    <th>Name</th>
+                    <th>Specialty</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for doctor in doctors %}
+                <tr>
+                    <td>#{{ doctor.id }}</td>
+                    <td>{{ doctor.name }}</td>
+                    <td>{{ doctor.specialty }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3">No doctors registered.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

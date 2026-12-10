@@ -1,40 +1,44 @@
-
 {% extends "base.html" %}
-
 {% block title %}Doctors | MediFlow{% endblock %}
-{% block page_heading %}Doctors{% endblock %}
-
+{% block page_heading %}Medical team{% endblock %}
 {% block content %}
-
-<div class="panel">
-    <h3>Medical Team</h3>
-    <p>Doctors registered in the MediFlow system.</p>
-
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Doctor ID</th>
-                    <th>Name</th>
-                    <th>Specialty</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                {% for doctor in doctors %}
-                <tr>
-                    <td>#{{ doctor.id }}</td>
-                    <td>{{ doctor.name }}</td>
-                    <td>{{ doctor.specialty }}</td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="3">No doctors registered.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<section class="mf-page-intro">
+  <div><span class="mf-eyebrow">CARE TEAM</span><h1>Doctors</h1><p>Manage active clinicians and former staff. Removing a doctor from active staff prevents new bookings while preserving their appointment history.</p></div>
+  <div class="mf-count"><strong>{{ doctors|length }}</strong><span>Active clinicians</span></div>
+</section>
+<section class="panel mf-panel">
+  <div class="mf-section-heading"><div><h2>Add a doctor</h2><p>Only active doctors are available when scheduling appointments.</p></div></div>
+  <form method="POST" action="{{ url_for('main.doctors') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group"><label for="name">Doctor name</label><input id="name" name="name" maxlength="120" required placeholder="Dr. Ananya Sharma"></div>
+      <div class="form-group"><label for="specialty">Specialty</label><input id="specialty" name="specialty" maxlength="100" required placeholder="Cardiology"></div>
     </div>
+    <button class="btn" type="submit">＋ Add doctor</button>
+  </form>
+</section>
+<div class="mf-section-heading mf-directory-heading"><div><h2>Active clinical directory</h2><p>Available for new appointment scheduling</p></div></div>
+<div class="doctor-grid">
+{% for doctor in doctors %}
+  <article class="doctor-card mf-doctor-card">
+    <div class="doctor-avatar">✚</div>
+    <div class="mf-doctor-info"><h3>{{ doctor.name }}</h3><p>{{ doctor.specialty }}</p><span>ACTIVE CLINICIAN · #{{ "%03d"|format(doctor.id) }}</span></div>
+    <div class="mf-doctor-actions">
+      <span class="pill scheduled">Active</span>
+      <form method="POST" action="{{ url_for('main.delete_doctor', doctor_id=doctor.id) }}" onsubmit="return confirm('Remove {{ doctor.name|e }} from active staff? Existing appointments will remain in the history.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn mf-danger-btn" type="submit">Remove from active staff</button>
+      </form>
+    </div>
+  </article>
+{% else %}<div class="panel empty-state">No active doctors. Add a clinician using the form above.</div>{% endfor %}
 </div>
-
+{% if former_doctors %}
+<section class="panel mf-panel" style="margin-top:24px">
+  <div class="mf-section-heading"><div><h2>Former / inactive doctors</h2><p>These doctors cannot be selected for new appointments. Their historical records are retained.</p></div><span class="mf-count"><strong>{{ former_doctors|length }}</strong><span>Inactive</span></span></div>
+  <div class="table-wrap"><table><thead><tr><th>Doctor</th><th>Specialty</th><th>Status</th><th>Action</th></tr></thead><tbody>
+  {% for doctor in former_doctors %}<tr><td><strong>{{ doctor.name }}</strong><div class="mf-record-id">#{{ doctor.id }}</div></td><td>{{ doctor.specialty }}</td><td><span class="pill cancelled">Inactive</span></td><td><form method="POST" action="{{ url_for('main.reactivate_doctor', doctor_id=doctor.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Reactivate</button></form></td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
 {% endblock %}

@@ -93,36 +93,16 @@
                         </span>
                     </td>
                     <td>
-                        <form
-                            method="POST"
-                            action="{{ url_for('main.update_appointment_status', appointment_id=appointment.id) }}"
-                            class="status-update-form"
-                        >
-                            <input
-                                type="hidden"
-                                name="csrf_token"
-                                value="{{ csrf_token() }}"
-                            >
-
+                        {% if appointment.status == "Scheduled" %}
+                        <form method="POST" action="{{ url_for('main.update_appointment_status', appointment_id=appointment.id) }}" class="status-update-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <select name="status" aria-label="Appointment status">
-                                <option value="Scheduled"
-                                    {% if appointment.status == "Scheduled" %}selected{% endif %}>
-                                    Scheduled
-                                </option>
-                                <option value="Completed"
-                                    {% if appointment.status == "Completed" %}selected{% endif %}>
-                                    Completed
-                                </option>
-                                <option value="Cancelled"
-                                    {% if appointment.status == "Cancelled" %}selected{% endif %}>
-                                    Cancelled
-                                </option>
+                                <option value="Completed">Mark completed</option>
+                                <option value="Cancelled">Cancel appointment</option>
                             </select>
-
-                            <button type="submit" class="btn">
-                                Save
-                            </button>
+                            <button type="submit" class="btn">Update</button>
                         </form>
+                        {% else %}<span class="muted">Final status</span>{% endif %}
                     </td>
                 </tr>
                 {% endfor %}

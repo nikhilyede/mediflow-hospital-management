@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import true
+
 from flask_login import UserMixin
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db, login_manager
 
@@ -25,7 +27,10 @@ class User(UserMixin, db.Model):
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    try:
+        return db.session.get(User, int(user_id))
+    except (TypeError, ValueError):
+        return None
 
 
 class Patient(db.Model):
@@ -34,49 +39,37 @@ class Patient(db.Model):
     phone = db.Column(db.String(30), nullable=False)
     email = db.Column(db.String(120))
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=true())
 
 
 class Doctor(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     specialty = db.Column(db.String(100), nullable=False)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=true())
 
 
 class Appointment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    patient_id = db.Column(
-        db.Integer, db.ForeignKey("patient.id"), nullable=False
-    )
-    doctor_id = db.Column(
-        db.Integer, db.ForeignKey("doctor.id"), nullable=False
-    )
+    patient_id = db.Column(db.Integer, db.ForeignKey("patient.id"), nullable=False)
+    doctor_id = db.Column(db.Integer, db.ForeignKey("doctor.id"), nullable=False)
     scheduled_at = db.Column(db.DateTime, nullable=False)
     status = db.Column(db.String(30), nullable=False, default="Scheduled")
-
     patient = db.relationship("Patient")
     doctor = db.relationship("Doctor")
 
 
 class Invoice(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    patient_id = db.Column(
-        db.Integer, db.ForeignKey("patient.id"), nullable=False
-    )
+    patient_id = db.Column(db.Integer, db.ForeignKey("patient.id"), nullable=False)
     description = db.Column(db.String(200), nullable=False)
-
-    # Store currency as integer paise to avoid floating-point errors.
+    # Currency is stored as integer paise to avoid floating-point rounding errors.
     subtotal_paise = db.Column(db.Integer, nullable=False)
     gst_paise = db.Column(db.Integer, nullable=False)
     total_paise = db.Column(db.Integer, nullable=False)
-
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
-
     patient = db.relationship("Patient")
-    payments = db.relationship(
-        "Payment",
-        back_populates="invoice",
-        cascade="all, delete-orphan"
-    )
+    payments = db.relationship("Payment", back_populates="invoice", cascade="all, delete-orphan")
 
     @property
     def paid_paise(self):
@@ -86,14 +79,19 @@ class Invoice(db.Model):
     def balance_paise(self):
         return self.total_paise - self.paid_paise
 
+    @property
+    def payment_status(self):
+        if self.balance_paise <= 0:
+            return "Paid"
+        if self.paid_paise > 0:
+            return "Partially Paid"
+        return "Unpaid"
+
 
 class Payment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    invoice_id = db.Column(
-        db.Integer, db.ForeignKey("invoice.id"), nullable=False
-    )
+    invoice_id = db.Column(db.Integer, db.ForeignKey("invoice.id"), nullable=False)
     amount_paise = db.Column(db.Integer, nullable=False)
     method = db.Column(db.String(30), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
-
     invoice = db.relationship("Invoice", back_populates="payments")

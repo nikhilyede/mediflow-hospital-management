@@ -1,107 +1,64 @@
-
 {% extends "base.html" %}
-
 {% block title %}Dashboard | MediFlow{% endblock %}
-{% block page_heading %}Dashboard Overview{% endblock %}
-
+{% block page_heading %}Dashboard{% endblock %}
 {% block content %}
-
-<div class="stats-grid">
-
-    <div class="stat-card">
-        <p>Total Patients</p>
-        <h3>{{ total_patients }}</h3>
-    </div>
-
-    <div class="stat-card">
-        <p>Available Doctors</p>
-        <h3>{{ total_doctors }}</h3>
-    </div>
-
-    <div class="stat-card">
-        <p>Appointments</p>
-        <h3>{{ total_appointments }}</h3>
-    </div>
-
-    <div class="stat-card">
-        <p>Total Invoices</p>
-        <h3>{{ total_invoices }}</h3>
-    </div>
-
+<section class="mf-hero">
+  <div><span class="mf-eyebrow">HOSPITAL OPERATIONS</span><h1>Welcome back, {{ current_user.username }}.</h1><p>Your hospital activity at a glance. Here’s the latest across your workspace.</p></div>
+  <a class="btn mf-hero-button" href="{{ url_for('main.appointments') }}">＋ Schedule appointment</a>
+</section>
+<div class="stats-grid mf-stats-grid">
+  <a class="stat-card mf-stat-card" href="{{ url_for('main.patients') }}"><div class="stat-top"><span class="stat-icon teal">♙</span><span class="stat-label">PATIENTS</span></div><h3>{{ total_patients }}</h3><p>Registered patient records</p><span class="mf-stat-link">View patients <b>→</b></span></a>
+  <a class="stat-card mf-stat-card" href="{{ url_for('main.doctors') }}"><div class="stat-top"><span class="stat-icon blue">⚕</span><span class="stat-label">DOCTORS</span></div><h3>{{ total_doctors }}</h3><p>Clinical team members</p><span class="mf-stat-link">View directory <b>→</b></span></a>
+  <a class="stat-card mf-stat-card" href="{{ url_for('main.appointments') }}"><div class="stat-top"><span class="stat-icon violet">▣</span><span class="stat-label">APPOINTMENTS</span></div><h3>{{ total_appointments }}</h3><p>Total appointment records</p><span class="mf-stat-link">Manage visits <b>→</b></span></a>
+  <a class="stat-card mf-stat-card" href="{{ url_for('main.billing') }}"><div class="stat-top"><span class="stat-icon amber">▤</span><span class="stat-label">INVOICES</span></div><h3>{{ total_invoices }}</h3><p>Generated patient bills</p><span class="mf-stat-link">Open billing <b>→</b></span></a>
 </div>
-
-<div class="panel">
-    <h3>Welcome to MediFlow</h3>
-    <p>
-        Manage hospital operations, patient records,
-        appointments and billing from one centralized dashboard.
-    </p>
+<div class="mf-finance-grid">
+  <div class="finance-card"><span class="mf-finance-icon received">↗</span><div><span>Payments received</span><strong>{{ paid_paise|inr }}</strong><small>Collected against invoices</small></div></div>
+  <div class="finance-card"><span class="mf-finance-icon pending">◷</span><div><span>Outstanding balance</span><strong>{{ outstanding_paise|inr }}</strong><small>Pending patient payments</small></div></div>
 </div>
-
-<div class="panel" style="margin-top: 22px;">
-    <h3>Recent Patients</h3>
-
-    {% if recent_patients %}
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Patient ID</th>
-                    <th>Patient Name</th>
-                    <th>Phone</th>
-                    <th>Email</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for patient in recent_patients %}
-                <tr>
-                    <td>#{{ patient.id }}</td>
-                    <td>{{ patient.full_name }}</td>
-                    <td>{{ patient.phone }}</td>
-                    <td>{{ patient.email or "-" }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% else %}
-    <p>No patients registered yet. Add your first patient to get started.</p>
-    {% endif %}
-</div>
-
-
-<div class="panel" style="margin-top: 22px;">
-    <div class="section-header">
-        <h3>Upcoming Appointments</h3>
-        <a href="{{ url_for('main.appointments') }}" class="btn">View All</a>
-    </div>
-
+<div class="dashboard-columns mf-dashboard-columns">
+  <section class="panel mf-panel">
+    <div class="mf-section-heading"><div><h2>Upcoming appointments</h2><p>Next scheduled patient visits</p></div><a class="text-link" href="{{ url_for('main.appointments') }}">View all →</a></div>
     {% if upcoming_appointments %}
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>Patient</th>
-                    <th>Doctor</th>
-                    <th>Date & Time</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for appointment in upcoming_appointments %}
-                <tr>
-                    <td>{{ appointment.patient.full_name }}</td>
-                    <td>{{ appointment.doctor.name }}</td>
-                    <td>{{ appointment.scheduled_at.strftime("%d %b %Y, %I:%M %p") }}</td>
-                    <td>{{ appointment.status }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div class="table-wrap"><table><thead><tr><th>Patient</th><th>Doctor</th><th>Date & time</th><th>Status</th></tr></thead><tbody>
+    {% for appointment in upcoming_appointments %}<tr><td><strong>{{ appointment.patient.full_name }}</strong></td><td>{{ appointment.doctor.name }}</td><td>{{ appointment.scheduled_at.strftime("%d %b, %I:%M %p") }}</td><td><span class="pill scheduled">{{ appointment.status }}</span></td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="empty-state"><strong>No upcoming appointments</strong><p>Scheduled patient visits will appear here.</p><a class="text-link" href="{{ url_for('main.appointments') }}">Schedule a visit →</a></div>{% endif %}
+  </section>
+  <section class="panel mf-panel">
+    <div class="mf-section-heading"><div><h2>Quick actions</h2><p>Common hospital workflows</p></div></div>
+    <div class="quick-actions mf-quick-actions">
+      <a href="{{ url_for('main.patients') }}"><span class="mf-action-icon teal">＋</span><span><strong>Register patient</strong><small>Create a patient record</small></span><b>→</b></a>
+      <a href="{{ url_for('main.appointments') }}"><span class="mf-action-icon blue">▣</span><span><strong>Book appointment</strong><small>Assign clinician and time</small></span><b>→</b></a>
+      <a href="{{ url_for('main.billing') }}"><span class="mf-action-icon amber">₹</span><span><strong>Create invoice</strong><small>Generate a patient bill</small></span><b>→</b></a>
     </div>
-    {% else %}
-    <p>No upcoming appointments. Schedule one from the Appointments page.</p>
-    {% endif %}
+  </section>
 </div>
-
+<section class="panel mf-panel">
+  <div class="mf-section-heading"><div><h2>Active clinical team</h2><p>Remove a departing doctor from new appointment scheduling without losing historical records.</p></div><a class="text-link" href="{{ url_for('main.doctors') }}">Manage all staff →</a></div>
+  {% if dashboard_doctors %}
+  <div class="mf-dashboard-doctor-list">
+    {% for doctor in dashboard_doctors %}
+    <article class="mf-dashboard-doctor">
+      <span class="mf-dashboard-doctor-avatar">✚</span>
+      <div class="mf-dashboard-doctor-info"><strong>{{ doctor.name }}</strong><small>{{ doctor.specialty }}</small></div>
+      <form method="POST" action="{{ url_for('main.delete_doctor', doctor_id=doctor.id) }}" onsubmit="return confirm('Remove {{ doctor.name|e }} from active hospital staff? Existing appointment history will be retained.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="return_to" value="dashboard">
+        <button class="btn mf-danger-btn" type="submit">Remove from active staff</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}<div class="empty-state">No active doctors. <a class="text-link" href="{{ url_for('main.doctors') }}">Manage the clinical team →</a></div>{% endif %}
+  {% if total_doctors > dashboard_doctors|length %}<p class="muted">Showing {{ dashboard_doctors|length }} of {{ total_doctors }} active doctors.</p>{% endif %}
+</section>
+<section class="panel mf-panel">
+  <div class="mf-section-heading"><div><h2>Recently registered patients</h2><p>Latest additions to your patient directory</p></div><a class="text-link" href="{{ url_for('main.patients') }}">Manage patients →</a></div>
+  {% if recent_patients %}
+  <div class="table-wrap"><table><thead><tr><th>Patient ID</th><th>Patient name</th><th>Phone</th><th>Email</th></tr></thead><tbody>
+  {% for patient in recent_patients %}<tr><td><span class="mf-record-id">#{{ patient.id }}</span></td><td><strong>{{ patient.full_name }}</strong></td><td>{{ patient.phone }}</td><td>{{ patient.email or "—" }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty-state">No patients registered yet.</div>{% endif %}
+</section>
 {% endblock %}

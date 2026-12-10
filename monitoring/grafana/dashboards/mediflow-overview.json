@@ -1,0 +1,16 @@
+{
+  "uid": "mediflow-overview",
+  "title": "MediFlow Application Overview",
+  "tags": ["mediflow", "application"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {"id": 1, "title": "Application Up", "type": "stat", "gridPos": {"h": 5, "w": 6, "x": 0, "y": 0}, "targets": [{"expr": "mediflow_app_up", "refId": "A"}]},
+    {"id": 2, "title": "Patients", "type": "stat", "gridPos": {"h": 5, "w": 6, "x": 6, "y": 0}, "targets": [{"expr": "mediflow_patients_total", "refId": "A"}]},
+    {"id": 3, "title": "Doctors", "type": "stat", "gridPos": {"h": 5, "w": 6, "x": 12, "y": 0}, "targets": [{"expr": "mediflow_doctors_total", "refId": "A"}]},
+    {"id": 4, "title": "Appointments", "type": "stat", "gridPos": {"h": 5, "w": 6, "x": 18, "y": 0}, "targets": [{"expr": "mediflow_appointments_total", "refId": "A"}]},
+    {"id": 5, "title": "Invoices", "type": "stat", "gridPos": {"h": 5, "w": 8, "x": 0, "y": 5}, "targets": [{"expr": "mediflow_invoices_total", "refId": "A"}]}
+  ]
+}

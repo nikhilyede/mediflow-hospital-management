@@ -1,86 +1,41 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="MediFlow hospital management and billing">
     <title>{% block title %}MediFlow{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <aside class="sidebar">
-        <div class="brand">
-            <span class="brand-icon">✚</span>
-            <span>MediFlow</span>
-        </div>
-
-        <p class="nav-heading">MAIN MENU</p>
-
+        <a class="brand" href="{{ url_for('main.index') }}"><span class="brand-icon">✚</span><span>MediFlow</span></a>
+        <p class="nav-heading">WORKSPACE</p>
         <nav>
-            <a href="{{ url_for('main.index') }}" class="nav-link">
-                ▦ Dashboard
-            </a>
-            <a href="{{ url_for('main.patients') }}" class="nav-link">
-                ♙ Patients
-            </a>
-            <a href="{{ url_for('main.doctors') }}" class="nav-link">
-                ⚕ Doctors
-            </a>
-            <a href="{{ url_for('main.appointments') }}" class="nav-link">
-                 ▣ Appointments
-            </a>
+            <a href="{{ url_for('main.index') }}" class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}">▦ <span>Dashboard</span></a>
+            <a href="{{ url_for('main.patients') }}" class="nav-link {% if request.endpoint in ['main.patients', 'main.edit_patient', 'main.delete_patient'] %}active{% endif %}">♙ <span>Patients</span></a>
+            <a href="{{ url_for('main.doctors') }}" class="nav-link {% if request.endpoint == 'main.doctors' %}active{% endif %}">⚕ <span>Doctors</span></a>
+            <a href="{{ url_for('main.appointments') }}" class="nav-link {% if request.endpoint in ['main.appointments', 'main.update_appointment_status'] %}active{% endif %}">▣ <span>Appointments</span></a>
+            <a href="{{ url_for('main.billing') }}" class="nav-link {% if request.endpoint in ['main.billing', 'main.record_payment'] %}active{% endif %}">▤ <span>Billing & Payments</span></a>
         </nav>
-
-        <div class="sidebar-footer">
-            <span>Hospital Management</span>
-            <small>Local deployment</small>
-        </div>
+        <div class="sidebar-footer"><span>Hospital Management</span><small>Local-first DevOps project</small></div>
     </aside>
-
     <main class="main-content">
         <header class="topbar">
-            <div>
-                <h2>{% block page_heading %}Dashboard{% endblock %}</h2>
-                <p>Hospital Management & Billing System</p>
-            </div>
-
+            <div><h2>{% block page_heading %}Dashboard{% endblock %}</h2><p>Hospital Management & Billing System</p></div>
             <div class="topbar-actions">
-                <div class="system-status">
-                    <span class="status-dot"></span>
-                    System Online
-                </div>
-
+                <div class="system-status"><span class="status-dot"></span> Application Online</div>
                 {% if current_user.is_authenticated %}
-                    <div class="user-menu">
-                        <span>{{ current_user.username }}</span>
-
-                        <form method="POST"
-                              action="{{ url_for('main.logout') }}">
-                            <input type="hidden"
-                                   name="csrf_token"
-                                   value="{{ csrf_token() }}">
-
-                            <button type="submit"
-                                    class="btn logout-button">
-                                Logout
-                            </button>
-                        </form>
-                    </div>
+                <div class="user-menu"><span>{{ current_user.username }}</span>
+                    <form method="POST" action="{{ url_for('main.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn logout-button">Logout</button></form>
+                </div>
                 {% endif %}
             </div>
         </header>
-
         <section class="content-area">
             {% with messages = get_flashed_messages(with_categories=true) %}
-                {% if messages %}
-                    {% for category, message in messages %}
-                        <div class="alert {{ category }}">
-                            {{ message }}
-                        </div>
-                    {% endfor %}
-                {% endif %}
+                {% if messages %}{% for category, message in messages %}<div class="alert {{ category }}">{{ message }}</div>{% endfor %}{% endif %}
             {% endwith %}
-
             {% block content %}{% endblock %}
         </section>
     </main>

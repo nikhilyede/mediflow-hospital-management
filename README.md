@@ -26,6 +26,8 @@ flowchart TB
     APP --> M["/metrics"]
     M --> P[Prometheus]
     P --> GF[Grafana Dashboard]
+```
+
 ## 1. What can MediFlow do?
 
 - Manage patients, doctors, and appointments.

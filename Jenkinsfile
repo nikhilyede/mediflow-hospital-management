@@ -72,8 +72,13 @@ pipeline {
                     : "${KUBECONFIG:?Configure KUBECONFIG in Jenkins for this agent}"
                     : "${MINIKUBE_HOME:?Configure MINIKUBE_HOME in Jenkins for this agent}"
 
-                    echo "Checking Minikube profile: ${MINIKUBE_PROFILE}..."
-                    minikube -p "${MINIKUBE_PROFILE}" status
+                    echo "Checking Kubernetes API connectivity..."
+                    kubectl get nodes
+
+                    echo "Waiting for Kubernetes node readiness..."
+                    kubectl wait --for=condition=Ready node --all                       --timeout=120s
+
+                    echo "Kubernetes cluster is ready."
 
                     echo "Checking existing Kubernetes secret..."
                     kubectl get secret mediflow-secrets \

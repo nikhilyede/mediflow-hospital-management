@@ -20,20 +20,29 @@ MediFlow is a learning-focused hospital operations application built with Flask 
 
 ## Architecture
 
-```text
-Browser
-  |
-  v
-Flask + Gunicorn (MediFlow)
-  |-- Login / CSRF / application routes
-  |-- SQLAlchemy data layer
-  |-- /health /ready /metrics
-  |
-  v
-PostgreSQL (persistent volume)
+```mermaid
+flowchart TB
+    U[Users / Browser] --> APP[Flask Application]
+    APP --> AUTH[Authentication and RBAC]
+    APP --> DATA[SQLAlchemy Data Layer]
+    DATA --> DB[(PostgreSQL)]
 
-Jenkins -> Pytest -> Docker build -> Trivy scans -> Helm -> Minikube
-Prometheus <- MediFlow /metrics -> Grafana dashboard
+    subgraph CI/CD
+        G[GitHub] --> J[Jenkins Pipeline]
+        J --> T[Pytest]
+        T --> D[Docker Image Build]
+        D --> V[Trivy Security Scans]
+        V --> H[Helm Deployment]
+        H --> K[Minikube Kubernetes]
+    end
+
+    K --> APP
+
+    subgraph Monitoring
+        APP --> M[/metrics]
+        M --> P[Prometheus]
+        P --> GF[Grafana Dashboard]
+    end
 ```
 
 See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), and the deployment guides in `docs/`.
@@ -150,11 +159,11 @@ kubectl -n mediflow rollout status deployment/mediflow --timeout=180s
 kubectl -n mediflow port-forward service/mediflow 8000:8000
 ```
 
-Open http://127.0.0.1:8001. Use a separate terminal to run `kubectl -n mediflow exec deploy/mediflow -- flask --app run.py create-admin` for a fresh cluster.
+Open **http://127.0.0.1:8000** while port-forwarding. Use a separate terminal to run `kubectl -n mediflow exec deploy/mediflow -- flask --app run.py create-admin` for a fresh cluster.
 
 ## Helm
 
-The chart is in `helm/mediflow`. It expects the Kubernetes Secret `mediflow-secrets` to exist with `secret-key` and `postgres-password` keys.
+The chart is in `helm/mediflow`. It expects the existing Kubernetes Secret `mediflow-secrets` with `secret-key` and `postgres-password` keys. The monitoring stack additionally requires `grafana-password`. Jenkins verifies all three keys.
 
 ```bash
 helm lint ./helm/mediflow
@@ -168,8 +177,9 @@ The `Jenkinsfile` builds a versioned image, runs pytest inside it, scans the fil
 
 The Jenkins agent needs Git, Docker access, Trivy, Minikube, kubectl, Helm, curl, Python 3, and a configured Minikube context. Configure `KUBECONFIG` and `MINIKUBE_HOME` as machine-specific Jenkins environment variables. The target cluster must already contain the `mediflow-secrets` Kubernetes Secret:
 
-- `mediflow-secret-key`
-- `mediflow-postgres-password`
+- `secret-key`
+- `postgres-password`
+- `grafana-password`
 
 The pipeline verifies the existing Kubernetes Secret; it does not create or replace secret values. Each machine must provision its own cluster and secrets. A Jenkins agent with Docker socket access is highly privileged; use a dedicated local lab machine, not a shared or public multi-tenant agent. See [Jenkins guide](docs/JENKINS.md) and [Local setup](docs/LOCAL_SETUP.md).
 

@@ -1,33 +1,51 @@
 # Monitoring with Prometheus and Grafana
 
-MediFlow exposes `/metrics` in Prometheus text format. It currently reports application up status and aggregate counts for patients, doctors, appointments, and invoices. No patient names, contact details, invoice descriptions, or payment details are exposed.
+MediFlow supports optional monitoring with Prometheus and Grafana.
 
-## Docker Compose
+Prometheus collects application metrics from `/metrics`. Grafana displays them in the MediFlow overview dashboard.
 
-```bash
-docker compose --profile monitoring up --build -d
-```
+## 1. Docker Compose monitoring
 
-Prometheus is at `http://127.0.0.1:9090`; Grafana is at `http://127.0.0.1:3000`. Compose provisions the Prometheus datasource and the MediFlow overview dashboard. Set `GRAFANA_PASSWORD` in `.env` before first startup and keep the service bound to localhost.
+Create `.env` from `.env.example`, then configure unique values for `SECRET_KEY`, `POSTGRES_PASSWORD`, and `GRAFANA_PASSWORD`.
 
-## Kubernetes
+Start monitoring with: `docker compose --profile monitoring up --build -d`
 
-Apply `k8s/monitoring.yaml`, then port-forward Prometheus:
+Open the following addresses:
+- MediFlow: http://127.0.0.1:8001
+- Prometheus: http://127.0.0.1:9090
+- Grafana: http://127.0.0.1:3000
 
-```bash
-kubectl apply -f k8s/monitoring.yaml
-kubectl -n mediflow port-forward service/prometheus 9090:9090
-```
+Grafana username is `admin`. Use the password configured in `.env` as `GRAFANA_PASSWORD`.
 
-The sample Kubernetes monitoring deployment is intentionally small and for Minikube learning. Add PVCs, authentication, TLS, alert rules, and resource sizing before any shared environment.
+## 2. Kubernetes monitoring
 
-## Example PromQL
+First deploy MediFlow using the instructions in [Kubernetes deployment](KUBERNETES.md).
 
-```promql
-mediflow_app_up
-mediflow_patients_total
-mediflow_appointments_total
-mediflow_invoices_total
-```
+Create the dashboard ConfigMap with:
 
-These are aggregate gauges, not request-rate or latency metrics. Extend instrumentation deliberately if you want HTTP request counters, latency histograms, or alerting.
+`minikube kubectl -- create configmap mediflow-dashboard --from-file=mediflow-overview.json=monitoring/grafana/dashboards/mediflow-overview.json -n mediflow --dry-run=client -o yaml | minikube kubectl -- apply -f -`
+
+Apply monitoring resources with: `minikube kubectl -- apply -f k8s/monitoring.yaml`
+
+Check resources with: `minikube kubectl -- get pods,pvc -n mediflow`
+
+The existing `mediflow-secrets` Kubernetes Secret must contain the `grafana-password` key. The Grafana username is `admin`.
+
+Forward Prometheus port 9090 and Grafana port 3000 using separate terminals:
+
+- Prometheus: `minikube kubectl -- port-forward -n mediflow service/prometheus 9090:9090`
+- Grafana: `minikube kubectl -- port-forward -n mediflow service/grafana 3000:3000`
+
+Open http://127.0.0.1:9090 and http://127.0.0.1:3000. Use the password stored in the Kubernetes Secret. Never print or commit secret values.
+
+## 3. Example Prometheus queries
+
+Try `mediflow_app_up`, `mediflow_patients_total`, `mediflow_doctors_total`, `mediflow_appointments_total`, and `mediflow_invoices_total` in Prometheus.
+
+These metrics are aggregate counts. They do not expose patient names or payment details, and they are not request-rate or latency metrics.
+
+## 4. Limitations
+
+This monitoring setup is intended for a local Minikube learning environment. Production use requires appropriate authentication, TLS, network restrictions, alerting, resource sizing, and backup procedures.
+
+Back up important monitoring data before removing its Kubernetes namespace or persistent storage.

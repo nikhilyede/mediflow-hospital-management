@@ -41,7 +41,30 @@
 <section class="panel mf-panel" style="margin-top:24px">
   <div class="mf-section-heading"><div><h2>Former / inactive doctors</h2><p>These doctors cannot be selected for new appointments. Their historical records are retained.</p></div><span class="mf-count"><strong>{{ former_doctors|length }}</strong><span>Inactive</span></span></div>
   <div class="table-wrap"><table><thead><tr><th>Doctor</th><th>Specialty</th><th>Status</th><th>Action</th></tr></thead><tbody>
-  {% for doctor in former_doctors %}<tr><td><strong>{{ doctor.name }}</strong><div class="mf-record-id">#{{ doctor.id }}</div></td><td>{{ doctor.specialty }}</td><td><span class="pill cancelled">Inactive</span></td><td><form method="POST" action="{{ url_for('main.reactivate_doctor', doctor_id=doctor.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Reactivate</button></form></td></tr>{% endfor %}
+  {% for doctor in former_doctors %}
+  <tr>
+    <td><strong>{{ doctor.name }}</strong><div class="mf-record-id">#{{ doctor.id }}</div></td>
+    <td>{{ doctor.specialty }}</td>
+    <td><span class="pill cancelled">Inactive</span></td>
+    <td>
+      <div class="mf-doctor-actions">
+        <form method="POST" action="{{ url_for('main.reactivate_doctor', doctor_id=doctor.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn" type="submit">Reactivate</button>
+        </form>
+        {% if current_user.role == 'admin' and doctor.id in permanently_deletable_doctor_ids %}
+        <form method="POST" action="{{ url_for('main.permanently_delete_doctor', doctor_id=doctor.id) }}"
+              onsubmit="return confirm({{ ('Permanently delete ' ~ doctor.name ~ '? This cannot be undone.')|tojson|forceescape }});">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn mf-danger-btn" type="submit">Permanently delete</button>
+        </form>
+        {% elif current_user.role == 'admin' %}
+        <span class="mf-record-id">History retained</span>
+        {% endif %}
+      </div>
+    </td>
+  </tr>
+  {% endfor %}
   </tbody></table></div>
 </section>
 {% endif %}

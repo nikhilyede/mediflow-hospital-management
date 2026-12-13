@@ -144,7 +144,31 @@
 <section class="panel mf-panel" style="margin-top:24px">
     <div class="mf-section-heading"><div><h2>Archived patients ({{ archived_patients|length }})</h2><p>Patients with completed visits or billing history are archived to preserve medical and financial records. They are excluded from new bookings.</p></div></div>
     <div class="table-wrap"><table><thead><tr><th>Patient</th><th>Phone</th><th>Email</th><th>Status</th><th>Action</th></tr></thead><tbody>
-    {% for patient in archived_patients %}<tr><td><strong>{{ patient.full_name }}</strong><div class="mf-record-id">#{{ patient.id }}</div></td><td>{{ patient.phone }}</td><td>{{ patient.email or "—" }}</td><td><span class="pill cancelled">Archived</span></td><td><form method="POST" action="{{ url_for('main.restore_patient', patient_id=patient.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Restore</button></form></td></tr>{% endfor %}
+    {% for patient in archived_patients %}
+    <tr>
+      <td><strong>{{ patient.full_name }}</strong><div class="mf-record-id">#{{ patient.id }}</div></td>
+      <td>{{ patient.phone }}</td>
+      <td>{{ patient.email or "—" }}</td>
+      <td><span class="pill cancelled">Archived</span></td>
+      <td>
+        <div class="mf-doctor-actions">
+          <form method="POST" action="{{ url_for('main.restore_patient', patient_id=patient.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn" type="submit">Restore</button>
+          </form>
+          {% if current_user.role == 'admin' and patient.id in permanently_deletable_patient_ids %}
+          <form method="POST" action="{{ url_for('main.permanently_delete_patient', patient_id=patient.id) }}"
+                onsubmit="return confirm({{ ('Permanently delete ' ~ patient.full_name ~ '? This cannot be undone.')|tojson|forceescape }});">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn mf-danger-btn" type="submit">Permanently delete</button>
+          </form>
+          {% elif current_user.role == 'admin' %}
+          <span class="mf-record-id">History retained</span>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
     </tbody></table></div>
 </section>
 {% endif %}

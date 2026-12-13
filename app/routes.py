@@ -130,7 +130,18 @@ def doctors():
     former_doctors = db.session.scalars(
         db.select(Doctor).where(Doctor.is_active.is_(False)).order_by(Doctor.name)
     ).all()
-    return render_template("doctors.html", doctors=active_doctors, former_doctors=former_doctors)
+    permanently_deletable_doctor_ids = {
+        doctor.id for doctor in former_doctors
+        if not db.session.scalar(db.select(db.exists().where(
+            Appointment.doctor_id == doctor.id
+        )))
+    }
+    return render_template(
+        "doctors.html",
+        doctors=active_doctors,
+        former_doctors=former_doctors,
+        permanently_deletable_doctor_ids=permanently_deletable_doctor_ids,
+    )
 
 
 @bp.post("/doctors/<int:doctor_id>/delete")
@@ -187,6 +198,33 @@ def reactivate_doctor(doctor_id):
     return redirect(url_for("main.doctors"))
 
 
+@bp.post("/doctors/<int:doctor_id>/permanent-delete")
+@login_required
+@roles_required("admin")
+def permanently_delete_doctor(doctor_id):
+    """Permanently delete an inactive doctor only when no appointments reference them."""
+    doctor = db.get_or_404(Doctor, doctor_id)
+    if doctor.is_active:
+        flash("Remove the doctor from active staff before permanently deleting the record.", "error")
+        return redirect(url_for("main.doctors"))
+
+    has_appointments = db.session.scalar(db.select(db.exists().where(
+        Appointment.doctor_id == doctor.id
+    )))
+    if has_appointments:
+        flash(
+            "This doctor has appointment history. The inactive record must be retained to preserve clinical records.",
+            "error",
+        )
+        return redirect(url_for("main.doctors"))
+
+    name = doctor.name
+    db.session.delete(doctor)
+    db.session.commit()
+    flash(f"{name} was permanently deleted.", "success")
+    return redirect(url_for("main.doctors"))
+
+
 @bp.route("/patients", methods=["GET", "POST"])
 @login_required
 def patients():
@@ -214,8 +252,21 @@ def patients():
     archived_patients = db.session.scalars(
         db.select(Patient).where(Patient.is_active.is_(False)).order_by(Patient.id.desc())
     ).all()
+    permanently_deletable_patient_ids = {
+        patient.id for patient in archived_patients
+        if not db.session.scalar(db.select(db.exists().where(
+            Appointment.patient_id == patient.id
+        )))
+        and not db.session.scalar(db.select(db.exists().where(
+            Invoice.patient_id == patient.id
+        )))
+    }
     return render_template(
-        "patients.html", patients=patient_list, archived_patients=archived_patients, search=search
+        "patients.html",
+        patients=patient_list,
+        archived_patients=archived_patients,
+        permanently_deletable_patient_ids=permanently_deletable_patient_ids,
+        search=search,
     )
 
 
@@ -298,6 +349,41 @@ def restore_patient(patient_id):
     patient.is_active = True
     db.session.commit()
     flash(f"{patient.full_name} was restored to the active patient directory.", "success")
+    return redirect(url_for("main.patients"))
+
+
+@bp.post("/patients/<int:patient_id>/permanent-delete")
+@login_required
+@roles_required("admin")
+def permanently_delete_patient(patient_id):
+    """Permanently delete an archived patient only when no clinical or billing records reference them."""
+    patient = db.get_or_404(Patient, patient_id)
+    if patient.is_active:
+        flash("Archive the patient before permanently deleting the record.", "error")
+        return redirect(url_for("main.patients"))
+
+    has_appointments = db.session.scalar(db.select(db.exists().where(
+        Appointment.patient_id == patient.id
+    )))
+    has_invoices = db.session.scalar(db.select(db.exists().where(
+        Invoice.patient_id == patient.id
+    )))
+    if has_appointments or has_invoices:
+        reasons = []
+        if has_appointments:
+            reasons.append("appointment history")
+        if has_invoices:
+            reasons.append("billing records")
+        flash(
+            f"This patient has {' and '.join(reasons)}. The archived record must be retained.",
+            "error",
+        )
+        return redirect(url_for("main.patients"))
+
+    name = patient.full_name
+    db.session.delete(patient)
+    db.session.commit()
+    flash(f"{name} was permanently deleted.", "success")
     return redirect(url_for("main.patients"))
 
 

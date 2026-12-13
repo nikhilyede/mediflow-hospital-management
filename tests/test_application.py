@@ -388,3 +388,91 @@ def test_archived_patient_is_not_available_for_new_invoice(app, authenticated_cl
     assert b"Select an active patient" in response.data
     with app.app_context():
         assert db.session.scalar(db.select(func.count(Invoice.id))) == 0
+
+
+def test_inactive_doctor_without_history_can_be_permanently_deleted(app, authenticated_client):
+    with app.app_context():
+        doctor = Doctor(name="Dr. No History", specialty="General Medicine", is_active=False)
+        db.session.add(doctor)
+        db.session.commit()
+        doctor_id = doctor.id
+
+    response = authenticated_client.post(
+        f"/doctors/{doctor_id}/permanent-delete", follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert b"permanently deleted" in response.data
+    with app.app_context():
+        assert db.session.get(Doctor, doctor_id) is None
+
+
+def test_inactive_doctor_with_history_cannot_be_permanently_deleted(app, authenticated_client):
+    patient_id, doctor_id = seed_patient_doctor(app)
+    with app.app_context():
+        doctor = db.session.get(Doctor, doctor_id)
+        doctor.is_active = False
+        db.session.add(Appointment(
+            patient_id=patient_id,
+            doctor_id=doctor_id,
+            scheduled_at=datetime.now() - timedelta(days=1),
+            status="Completed",
+        ))
+        db.session.commit()
+
+    response = authenticated_client.post(
+        f"/doctors/{doctor_id}/permanent-delete", follow_redirects=True
+    )
+    assert b"appointment history" in response.data
+    with app.app_context():
+        assert db.session.get(Doctor, doctor_id) is not None
+        assert db.session.scalar(db.select(func.count(Appointment.id))) == 1
+
+
+def test_archived_patient_without_history_can_be_permanently_deleted(app, authenticated_client):
+    with app.app_context():
+        patient = Patient(
+            full_name="Archived Clean Patient",
+            phone="9000000001",
+            is_active=False,
+        )
+        db.session.add(patient)
+        db.session.commit()
+        patient_id = patient.id
+
+    response = authenticated_client.post(
+        f"/patients/{patient_id}/permanent-delete", follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert b"permanently deleted" in response.data
+    with app.app_context():
+        assert db.session.get(Patient, patient_id) is None
+
+
+def test_archived_patient_with_clinical_or_billing_history_cannot_be_permanently_deleted(
+    app, authenticated_client
+):
+    patient_id, doctor_id = seed_patient_doctor(app)
+    with app.app_context():
+        patient = db.session.get(Patient, patient_id)
+        patient.is_active = False
+        db.session.add(Appointment(
+            patient_id=patient_id,
+            doctor_id=doctor_id,
+            scheduled_at=datetime.now() - timedelta(days=1),
+            status="Completed",
+        ))
+        db.session.commit()
+
+    response = authenticated_client.post(
+        f"/patients/{patient_id}/permanent-delete", follow_redirects=True
+    )
+    assert b"appointment history" in response.data
+    with app.app_context():
+        assert db.session.get(Patient, patient_id) is not None
+        assert db.session.scalar(db.select(func.count(Appointment.id))) == 1
+
+
+def test_dashboard_header_does_not_show_application_online_badge(authenticated_client):
+    response = authenticated_client.get("/")
+    assert response.status_code == 200
+    assert b"Application Online" not in response.data

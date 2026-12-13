@@ -34,7 +34,7 @@
         <header class="topbar">
             <div><h2>{% block page_heading %}Dashboard{% endblock %}</h2><p>Hospital Management & Billing System</p></div>
             <div class="topbar-actions">
-                <div class="system-status"><span class="status-dot"></span> Application Online</div>
+
                 {% if current_user.is_authenticated %}
                 <div class="user-menu"><span>{{ current_user.username }}</span>
                     <form method="POST" action="{{ url_for('main.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn logout-button">Logout</button></form>

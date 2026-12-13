@@ -1,5 +1,5 @@
 from app import db
-from app.models import User
+from app.models import Doctor, Patient, User
 
 
 def login_as(client, username, password="long-test-password"):
@@ -140,3 +140,34 @@ def test_billing_dashboard_hides_clinical_management_sections(app, client):
     assert "Active clinical team" not in page
     assert "Book appointment" not in page
     assert "DOCTORS" not in page
+
+
+
+def test_receptionist_cannot_permanently_delete_archived_records(app, client):
+    add_user(app, "reception-delete-rbac", "receptionist")
+
+    with app.app_context():
+        doctor = Doctor(name="Archived Doctor", specialty="General", is_active=False)
+        patient = Patient(
+            full_name="Archived Patient",
+            phone="9000000000",
+            email="archived@example.com",
+            is_active=False,
+        )
+        db.session.add_all([doctor, patient])
+        db.session.commit()
+        doctor_id = doctor.id
+        patient_id = patient.id
+
+    login_as(client, "reception-delete-rbac")
+
+    assert client.post(
+        f"/doctors/{doctor_id}/permanent-delete"
+    ).status_code == 403
+    assert client.post(
+        f"/patients/{patient_id}/permanent-delete"
+    ).status_code == 403
+
+    with app.app_context():
+        assert db.session.get(Doctor, doctor_id) is not None
+        assert db.session.get(Patient, patient_id) is not None

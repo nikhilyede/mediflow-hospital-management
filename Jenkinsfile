@@ -94,8 +94,17 @@ if missing:
 print("Existing application secrets verified; no changes made.")
 '
 
-                    echo "Loading versioned image..."
-                    minikube -p "${MINIKUBE_PROFILE}" image load ${IMAGE_NAME}:${BUILD_NUMBER}
+                    echo "Loading versioned image from the Docker daemon..."
+                    minikube -p "${MINIKUBE_PROFILE}" image load \
+                      --daemon=true \
+                      --overwrite=true \
+                      "${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                    echo "Verifying image exists in Minikube..."
+                    minikube -p "${MINIKUBE_PROFILE}" image ls --format=short \
+                      | grep -Fx "docker.io/library/${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                    echo "Image successfully verified in Minikube."
 
                     echo "Deploying with Helm..."
                     helm upgrade --install mediflow ./helm/mediflow \

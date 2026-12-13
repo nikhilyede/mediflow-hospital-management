@@ -86,6 +86,7 @@ def create_app(test_config=None):
         db.create_all()
         inspector = inspect(db.engine)
         additions = {
+            "user": ("is_active", "BOOLEAN NOT NULL DEFAULT TRUE"),
             "patient": ("is_active", "BOOLEAN NOT NULL DEFAULT TRUE"),
             "doctor": ("is_active", "BOOLEAN NOT NULL DEFAULT TRUE"),
         }
@@ -95,7 +96,7 @@ def create_app(test_config=None):
                 if column_name not in columns:
                     # Table/column/definition are fixed constants above, not user input.
                     db.session.execute(text(
-                        f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}"
+                        f'ALTER TABLE "{table_name}" ADD COLUMN "{column_name}" {definition}'
                     ))
         db.session.commit()
 
@@ -126,7 +127,7 @@ def create_app(test_config=None):
     def create_admin():
         """Create an administrator interactively; refuses duplicate usernames."""
         from app.models import User
-        db.create_all()
+        migrate_schema()
         username = click.prompt("Administrator username").strip()
         if not username:
             raise click.ClickException("Username cannot be empty.")

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Service Price Catalogue | MediFlow{% endblock %}
+{% block page_heading %}Service Price Catalogue{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h3>Hospital services & prices</h3><p>Manage reusable billing items. Price changes apply to new invoices only.</p></div><a class="btn btn-secondary" href="{{ url_for('main.billing') }}">Back to billing</a></div>
+<div class="panel form-panel"><h3>Add a service</h3>
+<form method="POST" action="{{ url_for('main.manage_services') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="form-grid">
+<div class="form-group"><label for="name">Service name</label><input id="name" name="name" maxlength="120" placeholder="e.g. General consultation" required></div>
+<div class="form-group"><label for="category">Category</label><input id="category" name="category" maxlength="60" placeholder="Consultation, Diagnostics, Room..." value="General"></div>
+<div class="form-group"><label for="price">Price (₹)</label><input id="price" name="price" type="number" min="0.01" step="0.01" required></div>
+<div class="form-group"><label for="gst_rate">GST (%)</label><input id="gst_rate" name="gst_rate" type="number" min="0" max="28" step="0.01" value="0" required></div>
+</div><button class="btn" type="submit">＋ Add service</button>
+</form></div>
+<div class="panel"><div class="section-header"><div><h3>Service catalogue</h3><p>{{ services|length }} item(s), including inactive services</p></div></div>
+{% if services %}<div class="table-wrap"><table><thead><tr><th>Service</th><th>Category</th><th>Price</th><th>GST</th><th>Status</th><th>Update</th></tr></thead><tbody>
+{% for service in services %}<tr>
+<td><strong>{{ service.name }}</strong></td><td>{{ service.category }}</td><td>{{ service.price_paise|inr }}</td><td>{{ service.gst_rate }}%</td>
+<td><span class="pill {% if service.is_active %}paid{% else %}unpaid{% endif %}">{{ "Active" if service.is_active else "Inactive" }}</span></td>
+<td><form method="POST" action="{{ url_for('main.edit_service', service_id=service.id) }}" class="inline-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input aria-label="Service name" name="name" value="{{ service.name }}" maxlength="120" required>
+<input aria-label="Category" name="category" value="{{ service.category }}" maxlength="60">
+<input aria-label="Price in rupees" name="price" type="number" min="0.01" step="0.01" value="{{ '%.2f'|format(service.price_paise / 100) }}" required>
+<input aria-label="GST percent" name="gst_rate" type="number" min="0" max="28" step="0.01" value="{{ service.gst_rate }}" required>
+<button class="btn btn-small" type="submit">Save</button></form>
+<form method="POST" action="{{ url_for('main.toggle_service', service_id=service.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-small btn-secondary" type="submit">{{ "Deactivate" if service.is_active else "Activate" }}</button></form></td>
+</tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state">No services added yet. Add your first service above.</div>{% endif %}
+</div>
+{% endblock %}

@@ -10,6 +10,7 @@
 
 {% block content %}
 
+{% if current_user.role in ['admin', 'receptionist'] %}
 <div class="panel">
     <h3>Register New Patient</h3>
     <p>Enter the patient's basic information below.</p>
@@ -66,6 +67,7 @@
 
     </form>
 </div>
+{% endif %}
 
 
 <div class="panel" style="margin-top: 22px;">
@@ -89,7 +91,7 @@
                     <th>Full Name</th>
                     <th>Phone</th>
                     <th>Email</th>
-                    <th>Actions</th>
+                    {% if current_user.role in ['admin', 'receptionist'] %}<th>Actions</th>{% endif %}
                 </tr>
             </thead>
 
@@ -106,53 +108,23 @@
 
                     <td>{{ patient.email or "-" }}</td>
 
+                    {% if current_user.role in ['admin', 'receptionist'] %}
                     <td>
-
-                        <a
-                            href="{{ url_for(
-                                'main.edit_patient',
-                                patient_id=patient.id
-                            ) }}"
-                            class="btn"
-                        >
-                            Edit
-                        </a>
-
-                        <form
-                            method="POST"
-                            action="{{ url_for(
-                                'main.delete_patient',
-                                patient_id=patient.id
-                            ) }}"
-                            style="display:inline;"
-                            onsubmit="return confirm(
-                                'Remove this patient? Cancelled appointments will be deleted; records with clinical or billing history will be archived.'
-                            );"
-                        >
-
-                            <input
-                                type="hidden"
-                                name="csrf_token"
-                                value="{{ csrf_token() }}"
-                            >
-
-                            <button
-                                type="submit"
-                                class="btn"
-                                style="background:#dc2626;"
-                            >
-                                Remove
-                            </button>
-
+                        <a href="{{ url_for('main.edit_patient', patient_id=patient.id) }}" class="btn">Edit</a>
+                        <form method="POST" action="{{ url_for('main.delete_patient', patient_id=patient.id) }}"
+                              style="display:inline;"
+                              onsubmit="return confirm('Remove this patient? Records with clinical or billing history will be archived.');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn" style="background:#dc2626;">Remove</button>
                         </form>
-
                     </td>
+                    {% endif %}
                 </tr>
 
                 {% else %}
 
                 <tr>
-                    <td colspan="5">
+                    <td colspan="{% if current_user.role in ['admin', 'receptionist'] %}5{% else %}4{% endif %}">
                         No patients registered yet.
                     </td>
                 </tr>
@@ -168,7 +140,7 @@
 </div>
 
 
-{% if archived_patients %}
+{% if archived_patients and current_user.role in ['admin', 'receptionist'] %}
 <section class="panel mf-panel" style="margin-top:24px">
     <div class="mf-section-heading"><div><h2>Archived patients ({{ archived_patients|length }})</h2><p>Patients with completed visits or billing history are archived to preserve medical and financial records. They are excluded from new bookings.</p></div></div>
     <div class="table-wrap"><table><thead><tr><th>Patient</th><th>Phone</th><th>Email</th><th>Status</th><th>Action</th></tr></thead><tbody>

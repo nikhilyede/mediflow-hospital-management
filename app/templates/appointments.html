@@ -6,6 +6,7 @@
 
 {% block content %}
 
+{% if current_user.role in ['admin', 'receptionist'] %}
 <div class="panel appointment-form-panel">
     <h3>Schedule New Appointment</h3>
 
@@ -60,6 +61,7 @@
         </p>
     {% endif %}
 </div>
+{% endif %}
 
 <div class="panel appointment-list-panel">
     <h3>Appointment Records</h3>
@@ -93,7 +95,7 @@
                         </span>
                     </td>
                     <td>
-                        {% if appointment.status == "Scheduled" %}
+                        {% if appointment.status == "Scheduled" and current_user.role in ['admin', 'receptionist', 'doctor'] %}
                         <form method="POST" action="{{ url_for('main.update_appointment_status', appointment_id=appointment.id) }}" class="status-update-form">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <select name="status" aria-label="Appointment status">

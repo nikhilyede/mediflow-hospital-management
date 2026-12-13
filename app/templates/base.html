@@ -5,18 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="MediFlow hospital management and billing">
     <title>{% block title %}MediFlow{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='3.3.0') }}">
 </head>
 <body>
     <aside class="sidebar">
         <a class="brand" href="{{ url_for('main.index') }}"><span class="brand-icon">✚</span><span>MediFlow</span></a>
         <p class="nav-heading">WORKSPACE</p>
         <nav>
-            <a href="{{ url_for('main.index') }}" class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}">▦ <span>Dashboard</span></a>
-            <a href="{{ url_for('main.patients') }}" class="nav-link {% if request.endpoint in ['main.patients', 'main.edit_patient', 'main.delete_patient'] %}active{% endif %}">♙ <span>Patients</span></a>
-            <a href="{{ url_for('main.doctors') }}" class="nav-link {% if request.endpoint == 'main.doctors' %}active{% endif %}">⚕ <span>Doctors</span></a>
-            <a href="{{ url_for('main.appointments') }}" class="nav-link {% if request.endpoint in ['main.appointments', 'main.update_appointment_status'] %}active{% endif %}">▣ <span>Appointments</span></a>
-            <a href="{{ url_for('main.billing') }}" class="nav-link {% if request.endpoint in ['main.billing', 'main.record_payment'] %}active{% endif %}">▤ <span>Billing & Payments</span></a>
+            <a href="{{ url_for('main.index') }}" class="nav-link {% if request.endpoint == 'main.index' %}active{% endif %}"><span class="nav-icon" aria-hidden="true">▦</span><span>Dashboard</span></a>
+            <a href="{{ url_for('main.patients') }}" class="nav-link {% if request.endpoint in ['main.patients', 'main.edit_patient', 'main.delete_patient', 'main.restore_patient'] %}active{% endif %}"><span class="nav-icon" aria-hidden="true">♙</span><span>Patients</span></a>
+            {% if current_user.role in ['admin', 'receptionist', 'doctor'] %}
+            <a href="{{ url_for('main.doctors') }}" class="nav-link {% if request.endpoint in ['main.doctors', 'main.delete_doctor', 'main.reactivate_doctor'] %}active{% endif %}"><span class="nav-icon" aria-hidden="true">⚕</span><span>Doctors</span></a>
+            <a href="{{ url_for('main.appointments') }}" class="nav-link {% if request.endpoint in ['main.appointments', 'main.update_appointment_status'] %}active{% endif %}"><span class="nav-icon" aria-hidden="true">▣</span><span>Appointments</span></a>
+            {% endif %}
+            {% if current_user.is_authenticated and current_user.role == "admin" %}
+            <a href="{{ url_for('main.manage_users') }}" class="nav-link {% if request.endpoint in ['main.manage_users', 'main.toggle_user_active'] %}active{% endif %}"><span class="nav-icon" aria-hidden="true">♙</span><span>Staff Accounts</span></a>
+            {% endif %}
+            {% if current_user.role in ['admin', 'billing'] %}
+            <a href="{{ url_for('main.billing') }}" class="nav-link {% if request.endpoint in ['main.billing', 'main.record_payment'] %}active{% endif %}"><span class="nav-icon" aria-hidden="true">▤</span><span>Billing & Payments</span></a>
+            {% if current_user.role == "admin" %}
+            <a href="{{ url_for('main.manage_services') }}" class="nav-link {% if request.endpoint in ['main.manage_services', 'main.edit_service', 'main.toggle_service'] %}active{% endif %}"><span class="nav-icon" aria-hidden="true">₹</span><span>Service Prices</span></a>
+            {% endif %}
+            {% endif %}
         </nav>
         <div class="sidebar-footer"><span>Hospital Management</span><small>Local-first DevOps project</small></div>
     </aside>
@@ -39,5 +49,216 @@
             {% block content %}{% endblock %}
         </section>
     </main>
+
+<script>
+/* MEDIFLOW GLOBAL NAVIGATION V1 */
+(() => {
+    "use strict";
+
+    if (window.__mediflowGlobalNavigation) return;
+    window.__mediflowGlobalNavigation = true;
+
+    const contentSelector = ".content-area";
+    let activeRequest = null;
+    let navigationSequence = 0;
+
+    function currentContent() {
+        return document.querySelector(contentSelector);
+    }
+
+    function saveScrollForPost() {
+        try {
+            sessionStorage.setItem("mediflow:post-scroll", String(window.scrollY));
+        } catch (_) {}
+    }
+
+    function restorePostScroll() {
+        try {
+            const saved = sessionStorage.getItem("mediflow:post-scroll");
+            if (saved !== null) {
+                sessionStorage.removeItem("mediflow:post-scroll");
+                const position = Number(saved);
+                if (Number.isFinite(position)) {
+                    requestAnimationFrame(() => window.scrollTo(0, position));
+                }
+            }
+        } catch (_) {}
+    }
+
+    function executePageScripts(container) {
+        const scripts = Array.from(container.querySelectorAll("script"));
+        for (const oldScript of scripts) {
+            const newScript = document.createElement("script");
+            for (const attribute of oldScript.attributes) {
+                newScript.setAttribute(attribute.name, attribute.value);
+            }
+            newScript.textContent = oldScript.textContent;
+            oldScript.replaceWith(newScript);
+        }
+    }
+
+    function updatePageChrome(parsed) {
+        const newTitle = parsed.querySelector("title");
+        if (newTitle) document.title = newTitle.textContent;
+
+        const newHeading = parsed.querySelector(".topbar h2");
+        const heading = document.querySelector(".topbar h2");
+        if (newHeading && heading) heading.textContent = newHeading.textContent;
+
+        const newNav = parsed.querySelector(".sidebar nav");
+        const nav = document.querySelector(".sidebar nav");
+        if (newNav && nav) nav.innerHTML = newNav.innerHTML;
+    }
+
+    async function navigate(url, options = {}) {
+        const { push = true, restoreScroll = null } = options;
+        const content = currentContent();
+
+        if (!content) {
+            window.location.assign(url);
+            return;
+        }
+
+        const target = new URL(url, window.location.href);
+        if (target.origin !== window.location.origin) {
+            window.location.assign(target.href);
+            return;
+        }
+
+        if (activeRequest) activeRequest.abort();
+        activeRequest = new AbortController();
+
+        const requestId = ++navigationSequence;
+        const previousScroll = window.scrollY;
+
+        if (push) {
+            history.replaceState(
+                { ...(history.state || {}), mediflow: true, scrollY: previousScroll },
+                "",
+                window.location.href
+            );
+        }
+
+        content.setAttribute("aria-busy", "true");
+
+        try {
+            const response = await fetch(target.href, {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+                signal: activeRequest.signal
+            });
+
+            if (requestId !== navigationSequence) return;
+            if (!response.ok || response.redirected) {
+                throw new Error("Navigation requires a full page load.");
+            }
+
+            const html = await response.text();
+            const parsed = new DOMParser().parseFromString(html, "text/html");
+            const replacement = parsed.querySelector(contentSelector);
+
+            // Do not replace the authenticated application with a login/error page.
+            if (!replacement || !parsed.querySelector(".sidebar nav")) {
+                throw new Error("The requested application page was not found.");
+            }
+
+            updatePageChrome(parsed);
+            content.innerHTML = replacement.innerHTML;
+            content.removeAttribute("aria-busy");
+
+            if (push) {
+                history.pushState(
+                    { mediflow: true, scrollY: previousScroll },
+                    "",
+                    target.href
+                );
+            }
+
+            executePageScripts(content);
+            document.dispatchEvent(new CustomEvent("mediflow:page-loaded", {
+                detail: { url: target.href }
+            }));
+
+            const position = restoreScroll !== null ? restoreScroll : previousScroll;
+            requestAnimationFrame(() => window.scrollTo(0, position));
+
+            activeRequest = null;
+        } catch (error) {
+            if (error.name === "AbortError") return;
+            // Reliable fallback if a request, session, or page cannot be handled in place.
+            window.location.assign(target.href);
+        }
+    }
+
+    function isPlainInternalLink(link, event) {
+        if (!link || event.defaultPrevented || event.button !== 0) return false;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+        if (link.target && link.target !== "_self") return false;
+        if (link.hasAttribute("download") || link.hasAttribute("data-no-spa")) return false;
+
+        const target = new URL(link.href, window.location.href);
+        if (target.origin !== window.location.origin) return false;
+        if (target.pathname === window.location.pathname &&
+            target.search === window.location.search &&
+            target.hash) return false;
+
+        return true;
+    }
+
+    document.addEventListener("click", event => {
+        const link = event.target.closest("a[href]");
+        if (!isPlainInternalLink(link, event)) return;
+
+        const target = new URL(link.href, window.location.href);
+        if (target.pathname === window.location.pathname &&
+            target.search === window.location.search &&
+            target.hash === window.location.hash) return;
+
+        event.preventDefault();
+        navigate(target.href);
+    });
+
+    document.addEventListener("submit", event => {
+        const form = event.target;
+
+        if (!(form instanceof HTMLFormElement)) return;
+        if ((form.method || "get").toLowerCase() !== "get") {
+            saveScrollForPost();
+            return;
+        }
+        if (form.hasAttribute("data-no-spa") || form.target && form.target !== "_self") return;
+
+        const target = new URL(form.action || window.location.href, window.location.href);
+        if (target.origin !== window.location.origin) return;
+
+        event.preventDefault();
+
+        const data = new FormData(form);
+        for (const [key, value] of data.entries()) {
+            if (typeof value === "string") {
+                if (value !== "") target.searchParams.set(key, value);
+                else target.searchParams.delete(key);
+            }
+        }
+
+        navigate(target.href);
+    });
+
+    window.addEventListener("popstate", event => {
+        const scroll = event.state && Number.isFinite(event.state.scrollY)
+            ? event.state.scrollY : 0;
+        navigate(window.location.href, { push: false, restoreScroll: scroll });
+    });
+
+    // Preserve scroll position after normal POST/redirect operations.
+    window.addEventListener("pagehide", () => {
+        // POST submissions are saved by the submit handler.
+    });
+
+    restorePostScroll();
+})();
+</script>
+
 </body>
 </html>

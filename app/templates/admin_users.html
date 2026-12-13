@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Staff Accounts | MediFlow{% endblock %}
+{% block page_heading %}Staff Accounts{% endblock %}
+{% block content %}
+<section class="panel">
+    <div class="section-heading">
+        <div>
+            <h3>Create staff account</h3>
+            <p>Create individual login accounts for hospital staff.</p>
+        </div>
+    </div>
+    <form method="POST" action="{{ url_for('main.manage_users') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            <label>Username
+                <input type="text" name="username" maxlength="80" required autocomplete="off">
+            </label>
+            <label>Temporary password
+                <input type="password" name="password" minlength="12" required autocomplete="new-password">
+            </label>
+            <label>Role
+                <select name="role" required>
+                    {% for role in allowed_roles %}
+                    <option value="{{ role }}">{{ role|capitalize }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </div>
+        <button type="submit" class="btn">Create account</button>
+        <p>Passwords must contain at least 12 characters. Share credentials securely.</p>
+    </form>
+</section>
+
+<section class="panel">
+    <div class="section-heading">
+        <div>
+            <h3>Staff directory</h3>
+            <p>Activate or deactivate accounts without deleting staff records.</p>
+        </div>
+        <span>{{ users|length }} account(s)</span>
+    </div>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr><th>Username</th><th>Role</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.username }}{% if user.id == current_user.id %} (you){% endif %}</td>
+                    <td>{{ user.role|capitalize }}</td>
+                    <td>{{ "Active" if user.is_active else "Inactive" }}</td>
+                    <td>
+                        {% if user.id == current_user.id %}
+                            <span>Current account</span>
+                        {% else %}
+                        <form method="POST" action="{{ url_for('main.toggle_user_active', user_id=user.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            {% if user.is_active %}
+                            <button class="btn" type="submit">Deactivate</button>
+                            {% else %}
+                            <button class="btn" type="submit">Activate</button>
+                            {% endif %}
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4">No staff accounts found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

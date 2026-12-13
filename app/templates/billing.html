@@ -2,17 +2,259 @@
 {% block title %}Billing & Payments | MediFlow{% endblock %}
 {% block page_heading %}Billing & Payments{% endblock %}
 {% block content %}
-<div class="page-intro"><div><h3>Patient billing</h3><p>Create invoices, record full or partial payments, and track outstanding balances.</p></div></div>
-<div class="panel form-panel"><h3>Create invoice</h3>
-{% if patients %}<form method="POST" action="{{ url_for('main.billing') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="form-grid">
-<div class="form-group"><label for="patient_id">Patient</label><select id="patient_id" name="patient_id" required><option value="">Choose patient</option>{% for patient in patients %}<option value="{{ patient.id }}">{{ patient.full_name }} — #{{ patient.id }}</option>{% endfor %}</select></div>
-<div class="form-group"><label for="description">Service / description</label><input id="description" name="description" maxlength="200" placeholder="e.g. Consultation and ECG" required></div>
-<div class="form-group"><label for="subtotal">Subtotal (₹)</label><input id="subtotal" name="subtotal" type="number" min="0.01" step="0.01" placeholder="1500.00" required></div>
-<div class="form-group"><label for="gst_rate">GST (%)</label><input id="gst_rate" name="gst_rate" type="number" min="0" max="28" step="0.01" value="5" required></div>
-</div><button class="btn" type="submit">＋ Create invoice</button></form>{% else %}<p>Register a patient before creating an invoice.</p>{% endif %}</div>
-<div class="panel"><div class="section-header"><div><h3>Invoice register</h3><p>{{ invoices|length }} invoice(s) recorded</p></div></div>
-{% if invoices %}<div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Patient</th><th>Description</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead><tbody>
-{% for invoice in invoices %}<tr><td><strong>#INV-{{ "%04d"|format(invoice.id) }}</strong><small class="muted block">{{ invoice.created_at.strftime("%d %b %Y") if invoice.created_at else "—" }}</small></td><td>{{ invoice.patient.full_name }}</td><td>{{ invoice.description }}</td><td>{{ invoice.total_paise|inr }}</td><td>{{ invoice.paid_paise|inr }}</td><td><strong>{{ invoice.balance_paise|inr }}</strong></td><td><span class="pill {% if invoice.payment_status == 'Paid' %}paid{% elif invoice.payment_status == 'Partially Paid' %}partial{% else %}unpaid{% endif %}">{{ invoice.payment_status }}</span></td></tr>
-<tr class="payment-row"><td colspan="7"><div class="payment-inline"><div><strong>Record payment for #INV-{{ "%04d"|format(invoice.id) }}</strong><small>Remaining: {{ invoice.balance_paise|inr }}</small></div>{% if invoice.balance_paise > 0 %}<form method="POST" action="{{ url_for('main.record_payment', invoice_id=invoice.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input aria-label="Payment amount in rupees" name="amount" type="number" min="0.01" max="{{ '%.2f'|format(invoice.balance_paise / 100) }}" step="0.01" placeholder="Amount ₹" required><select name="method" aria-label="Payment method" required>{% for method in payment_methods %}<option value="{{ method }}">{{ method }}</option>{% endfor %}</select><button class="btn btn-small" type="submit">Record payment</button></form>{% else %}<span class="muted">Invoice fully settled</span>{% endif %}</div>
-{% if invoice.payments %}<div class="payment-history"><strong>Payment history:</strong> {% for payment in invoice.payments %}<span>{{ payment.amount_paise|inr }} · {{ payment.method }} · {{ payment.created_at.strftime("%d %b %Y") if payment.created_at else "date unavailable" }}</span>{% if not loop.last %}<i> | </i>{% endif %}{% endfor %}</div>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state">No invoices yet. Create the first invoice above.</div>{% endif %}</div>
+
+<div class="page-intro">
+    <div>
+        <h3>Patient billing</h3>
+        <p>Create invoices, record full or partial payments, and track outstanding balances.</p>
+    </div>
+    {% if current_user.role == "admin" %}
+    <a class="btn btn-secondary" href="{{ url_for('main.manage_services') }}">Manage service prices</a>
+    {% endif %}
+</div>
+
+<div class="panel form-panel">
+    <h3>Create invoice</h3>
+    {% if patients %}
+    <form method="POST" action="{{ url_for('main.billing') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="patient_id">Patient</label>
+                <select id="patient_id" name="patient_id" required>
+                    <option value="">Choose patient</option>
+                    {% for patient in patients %}
+                    <option value="{{ patient.id }}">{{ patient.full_name }} — #{{ patient.id }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="service_id">Price catalogue (optional)</label>
+                <select id="service_id" name="service_id">
+                    <option value="">Custom service / enter manually</option>
+                    {% for service in services %}
+                    <option value="{{ service.id }}"
+                            data-name="{{ service.name }}"
+                            data-price="{{ '%.2f'|format(service.price_paise / 100) }}"
+                            data-gst="{{ service.gst_rate }}">
+                        {{ service.name }} — {{ service.price_paise|inr }} + {{ service.gst_rate }}% GST
+                    </option>
+                    {% endfor %}
+                </select>
+                <small class="muted">Selecting a catalogue item fills its saved price and tax rate.</small>
+            </div>
+            <div class="form-group">
+                <label for="description">Service / description</label>
+                <input id="description" name="description" maxlength="200"
+                       placeholder="e.g. Consultation and ECG" required>
+            </div>
+            <div class="form-group">
+                <label for="subtotal">Subtotal (₹)</label>
+                <input id="subtotal" name="subtotal" type="number" min="0.01"
+                       step="0.01" placeholder="1500.00" required>
+            </div>
+            <div class="form-group">
+                <label for="gst_rate">GST (%)</label>
+                <input id="gst_rate" name="gst_rate" type="number" min="0"
+                       max="28" step="0.01" value="5" required>
+            </div>
+        </div>
+        <button class="btn" type="submit">＋ Create invoice</button>
+    </form>
+
+    <script>
+    function initBillingForm() {
+        const service = document.getElementById("service_id");
+        const description = document.getElementById("description");
+        const subtotal = document.getElementById("subtotal");
+        const gst = document.getElementById("gst_rate");
+        if (!service || service.dataset.mediflowInitialized === "true") return;
+        service.dataset.mediflowInitialized = "true";
+
+        service.addEventListener("change", function () {
+            const option = service.options[service.selectedIndex];
+            if (!service.value) {
+                description.readOnly = false;
+                subtotal.readOnly = false;
+                gst.readOnly = false;
+                description.value = "";
+                subtotal.value = "";
+                gst.value = "5";
+                return;
+            }
+            description.value = option.dataset.name;
+            subtotal.value = option.dataset.price;
+            gst.value = option.dataset.gst;
+            description.readOnly = true;
+            subtotal.readOnly = true;
+            gst.readOnly = true;
+        });
+    }
+    document.addEventListener("mediflow:page-loaded", initBillingForm);
+    initBillingForm();
+
+    </script>
+    {% else %}
+    <p>Register a patient before creating an invoice.</p>
+    {% endif %}
+</div>
+
+<div class="panel billing-register">
+    <div class="section-header billing-register-heading">
+        <div>
+            <h3>Invoice register</h3>
+            <p>Search invoices and manage outstanding balances and payment transactions.</p>
+        </div>
+    </div>
+
+    <form method="GET" action="{{ url_for('main.billing') }}" class="billing-search">
+        <input type="hidden" name="tab" value="{{ active_tab }}">
+        <label class="sr-only" for="invoice-search">Search invoices</label>
+        <input id="invoice-search" type="search" name="q" value="{{ search }}"
+               placeholder="Search invoice number, patient or service…">
+        <button class="btn" type="submit">Search</button>
+        {% if search %}
+        <a class="btn btn-secondary" href="{{ url_for('main.billing', tab=active_tab) }}">Clear</a>
+        {% endif %}
+        {% if request.args.get('status') or request.args.get('date_from') or request.args.get('date_to') %}
+        <a class="btn btn-secondary" href="{{ url_for('main.billing', tab=active_tab, q=search) }}">Clear filters</a>
+        {% endif %}
+    </form>
+
+    <nav class="billing-tabs" aria-label="Billing sections">
+        <a class="billing-tab {% if active_tab == 'outstanding' %}active{% endif %}"
+           href="{{ url_for('main.billing', tab='outstanding', q=search) }}"
+           {% if active_tab == 'outstanding' %}aria-current="page"{% endif %}>
+            Outstanding
+            <span class="billing-tab-count">{{ outstanding_count }}</span>
+        </a>
+        <a class="billing-tab {% if active_tab == 'history' %}active{% endif %}"
+           href="{{ url_for('main.billing', tab='history', q=search) }}"
+           {% if active_tab == 'history' %}aria-current="page"{% endif %}>
+            Payment History
+            <span class="billing-tab-count">{{ payment_count }}</span>
+        </a>
+    </nav>
+
+    {% if active_tab == "outstanding" %}
+    <div class="billing-summary">
+        <div>
+            <span class="billing-summary-label">Outstanding invoices</span>
+            <strong>{{ outstanding_count }}</strong>
+        </div>
+        <div>
+            <span class="billing-summary-label">Total balance due</span>
+            <strong>{{ outstanding_total|inr }}</strong>
+        </div>
+    </div>
+
+    {% if outstanding_invoices %}
+    <div class="table-wrap">
+        <table class="billing-table">
+            <thead>
+                <tr>
+                    <th>Invoice</th>
+                    <th>Patient</th>
+                    <th>Description</th>
+                    <th>Total</th>
+                    <th>Paid</th>
+                    <th>Balance due</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for invoice in outstanding_invoices %}
+                <tr>
+                    <td>
+                        <strong>#INV-{{ "%04d"|format(invoice.id) }}</strong>
+                        <small class="muted block">{{ invoice.created_at.strftime("%d %b %Y") if invoice.created_at else "—" }}</small>
+                    </td>
+                    <td>{{ invoice.patient.full_name }}</td>
+                    <td>{{ invoice.description }}</td>
+                    <td>{{ invoice.total_paise|inr }}</td>
+                    <td>{{ invoice.paid_paise|inr }}</td>
+                    <td><strong class="billing-balance">{{ invoice.balance_paise|inr }}</strong></td>
+                    <td>
+                        <span class="pill {% if invoice.payment_status == 'Partially Paid' %}partial{% else %}unpaid{% endif %}">
+                            {{ invoice.payment_status }}
+                        </span>
+                    </td>
+                </tr>
+                <tr class="payment-row">
+                    <td colspan="7">
+                        <div class="payment-inline billing-payment-inline">
+                            <div>
+                                <strong>Record payment · #INV-{{ "%04d"|format(invoice.id) }}</strong>
+                                <small>Remaining balance: {{ invoice.balance_paise|inr }}</small>
+                            </div>
+                            <form method="POST" action="{{ url_for('main.record_payment', invoice_id=invoice.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input aria-label="Payment amount in rupees"
+                                       name="amount" type="number" min="0.01"
+                                       max="{{ '%.2f'|format(invoice.balance_paise / 100) }}"
+                                       step="0.01" placeholder="Amount ₹" required>
+                                <select name="method" aria-label="Payment method" required>
+                                    {% for method in payment_methods %}
+                                    <option value="{{ method }}">{{ method }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button class="btn btn-small" type="submit">Record payment</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        {% if search %}
+        No outstanding invoices match your search. Try another invoice number, patient or service.
+        {% else %}
+        No outstanding invoices. All recorded invoices are fully paid.
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% else %}
+    {% if payments %}
+    <div class="table-wrap">
+        <table class="billing-table billing-history-table">
+            <thead>
+                <tr>
+                    <th>Payment date</th>
+                    <th>Invoice</th>
+                    <th>Patient</th>
+                    <th>Description</th>
+                    <th>Payment method</th>
+                    <th>Amount received</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for payment in payments %}
+                <tr>
+                    <td>{{ payment.created_at.strftime("%d %b %Y, %I:%M %p") if payment.created_at else "—" }}</td>
+                    <td><strong>#INV-{{ "%04d"|format(payment.invoice.id) }}</strong></td>
+                    <td>{{ payment.invoice.patient.full_name }}</td>
+                    <td>{{ payment.invoice.description }}</td>
+                    <td><span class="billing-method">{{ payment.method }}</span></td>
+                    <td><strong class="billing-payment-amount">{{ payment.amount_paise|inr }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        {% if search %}
+        No payment transactions match your search. Try another invoice number, patient, service or payment method.
+        {% else %}
+        No payments have been recorded yet.
+        {% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+
 {% endblock %}

@@ -17,6 +17,7 @@ class User(UserMixin, db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="staff")
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=true())
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -95,3 +96,14 @@ class Payment(db.Model):
     method = db.Column(db.String(30), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
     invoice = db.relationship("Invoice", back_populates="payments")
+
+
+class Service(db.Model):
+    """Reusable hospital service price; invoice amounts remain independent snapshots."""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False, unique=True)
+    category = db.Column(db.String(60), nullable=False, default="General")
+    price_paise = db.Column(db.Integer, nullable=False)
+    gst_rate = db.Column(db.Numeric(5, 2), nullable=False, default=0)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=true())
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow)

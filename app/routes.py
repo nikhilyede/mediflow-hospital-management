@@ -1,16 +1,33 @@
-from datetime import datetime
+from datetime import date, datetime
+from functools import wraps
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import func, or_
 
 from app import db
-from app.models import Appointment, Doctor, Invoice, Patient, Payment, User
+from app.models import Appointment, Doctor, Invoice, Patient, Payment, Service, User
 
 bp = Blueprint("main", __name__)
 PAYMENT_METHODS = ("Cash", "UPI", "Card", "Insurance", "Bank Transfer")
 APPOINTMENT_STATUSES = ("Scheduled", "Completed", "Cancelled")
+
+
+def roles_required(*allowed_roles):
+    """Enforce role permissions on the server, including direct POST requests."""
+    def decorator(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            if not current_user.is_authenticated or current_user.role not in allowed_roles:
+                abort(403)
+            return view(*args, **kwargs)
+        return wrapped
+    return decorator
+
+
+CLINICAL_ROLES = ("admin", "receptionist", "doctor")
+MANAGEMENT_ROLES = ("admin", "receptionist")
 
 
 def rupees_to_paise(value):
@@ -34,7 +51,7 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         user = db.session.scalar(db.select(User).where(User.username == username))
-        if user and user.check_password(password):
+        if user and user.is_active and user.check_password(password):
             login_user(user)
             flash("Welcome to MediFlow.", "success")
             return redirect(url_for("main.index"))
@@ -54,24 +71,27 @@ def logout():
 @login_required
 def index():
     now = datetime.now()
+    role = current_user.role
+    clinical_access = role in CLINICAL_ROLES
+    billing_access = role in ("admin", "billing")
     totals = {
         "total_patients": db.session.scalar(db.select(func.count(Patient.id)).where(Patient.is_active.is_(True))) or 0,
-        "total_doctors": db.session.scalar(db.select(func.count(Doctor.id)).where(Doctor.is_active.is_(True))) or 0,
-        "total_appointments": db.session.scalar(db.select(func.count(Appointment.id))) or 0,
-        "total_invoices": db.session.scalar(db.select(func.count(Invoice.id))) or 0,
+        "total_doctors": (db.session.scalar(db.select(func.count(Doctor.id)).where(Doctor.is_active.is_(True))) or 0) if clinical_access else 0,
+        "total_appointments": (db.session.scalar(db.select(func.count(Appointment.id))) or 0) if clinical_access else 0,
+        "total_invoices": (db.session.scalar(db.select(func.count(Invoice.id))) or 0) if billing_access else 0,
     }
     recent_patients = db.session.scalars(
         db.select(Patient).where(Patient.is_active.is_(True)).order_by(Patient.id.desc()).limit(5)
     ).all()
     dashboard_doctors = db.session.scalars(
         db.select(Doctor).where(Doctor.is_active.is_(True)).order_by(Doctor.name).limit(8)
-    ).all()
+    ).all() if clinical_access else []
     upcoming_appointments = db.session.scalars(
         db.select(Appointment)
         .where(Appointment.scheduled_at >= now, Appointment.status == "Scheduled")
         .order_by(Appointment.scheduled_at.asc()).limit(6)
-    ).all()
-    invoices = db.session.scalars(db.select(Invoice)).all()
+    ).all() if clinical_access else []
+    invoices = db.session.scalars(db.select(Invoice)).all() if billing_access else []
     outstanding_paise = sum(max(invoice.balance_paise, 0) for invoice in invoices)
     paid_paise = sum(invoice.paid_paise for invoice in invoices)
     return render_template(
@@ -84,8 +104,11 @@ def index():
 
 @bp.route("/doctors", methods=["GET", "POST"])
 @login_required
+@roles_required(*CLINICAL_ROLES)
 def doctors():
     if request.method == "POST":
+        if current_user.role not in MANAGEMENT_ROLES:
+            abort(403)
         name = request.form.get("name", "").strip()
         specialty = request.form.get("specialty", "").strip()
         if not name or not specialty:
@@ -112,6 +135,7 @@ def doctors():
 
 @bp.post("/doctors/<int:doctor_id>/delete")
 @login_required
+@roles_required(*MANAGEMENT_ROLES)
 def delete_doctor(doctor_id):
     """Remove a doctor from active staff; retain linked history safely."""
     doctor = db.get_or_404(Doctor, doctor_id)
@@ -146,6 +170,7 @@ def delete_doctor(doctor_id):
 
 @bp.post("/doctors/<int:doctor_id>/reactivate")
 @login_required
+@roles_required(*MANAGEMENT_ROLES)
 def reactivate_doctor(doctor_id):
     doctor = db.get_or_404(Doctor, doctor_id)
     duplicate = db.session.scalar(db.select(Doctor.id).where(
@@ -166,6 +191,8 @@ def reactivate_doctor(doctor_id):
 @login_required
 def patients():
     if request.method == "POST":
+        if current_user.role not in MANAGEMENT_ROLES:
+            abort(403)
         full_name = request.form.get("full_name", "").strip()
         phone = request.form.get("phone", "").strip()
         email = request.form.get("email", "").strip()
@@ -194,6 +221,7 @@ def patients():
 
 @bp.route("/patients/<int:patient_id>/edit", methods=["GET", "POST"])
 @login_required
+@roles_required(*MANAGEMENT_ROLES)
 def edit_patient(patient_id):
     patient = db.get_or_404(Patient, patient_id)
     if request.method == "POST":
@@ -214,6 +242,7 @@ def edit_patient(patient_id):
 
 @bp.post("/patients/<int:patient_id>/delete")
 @login_required
+@roles_required(*MANAGEMENT_ROLES)
 def delete_patient(patient_id):
     """Delete clean records; archive patients whose clinical/billing history must remain."""
     patient = db.get_or_404(Patient, patient_id)
@@ -263,6 +292,7 @@ def delete_patient(patient_id):
 
 @bp.post("/patients/<int:patient_id>/restore")
 @login_required
+@roles_required(*MANAGEMENT_ROLES)
 def restore_patient(patient_id):
     patient = db.get_or_404(Patient, patient_id)
     patient.is_active = True
@@ -273,13 +303,24 @@ def restore_patient(patient_id):
 
 @bp.route("/appointments", methods=["GET", "POST"])
 @login_required
+@roles_required(*CLINICAL_ROLES)
 def appointments():
     if request.method == "POST":
+        if current_user.role not in MANAGEMENT_ROLES:
+            abort(403)
         patient_id = request.form.get("patient_id", type=int)
         doctor_id = request.form.get("doctor_id", type=int)
         scheduled_value = request.form.get("scheduled_at", "").strip()
-        patient, doctor = db.session.get(Patient, patient_id), db.session.get(Doctor, doctor_id)
-        if not patient or not patient.is_active or not doctor or not doctor.is_active or not scheduled_value:
+
+        # Validate required identifiers before querying the database.
+        if not patient_id or not doctor_id or not scheduled_value:
+            flash("Select a valid patient, doctor, and appointment time.", "error")
+            return redirect(url_for("main.appointments"))
+
+        patient = db.session.get(Patient, patient_id)
+        doctor = db.session.get(Doctor, doctor_id)
+
+        if not patient or not patient.is_active or not doctor or not doctor.is_active:
             flash("Select a valid patient, doctor, and appointment time.", "error")
             return redirect(url_for("main.appointments"))
         try:
@@ -320,6 +361,7 @@ def appointments():
 
 @bp.post("/appointments/<int:appointment_id>/status")
 @login_required
+@roles_required(*CLINICAL_ROLES)
 def update_appointment_status(appointment_id):
     appointment = db.get_or_404(Appointment, appointment_id)
     new_status = request.form.get("status", "").strip()
@@ -334,38 +376,269 @@ def update_appointment_status(appointment_id):
     return redirect(url_for("main.appointments"))
 
 
+@bp.route("/billing/services", methods=["GET", "POST"])
+@login_required
+@roles_required("admin")
+def manage_services():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        category = request.form.get("category", "").strip() or "General"
+        gst_raw = request.form.get("gst_rate", "0").strip()
+        try:
+            price_paise = rupees_to_paise(request.form.get("price", ""))
+            gst_rate = Decimal(gst_raw)
+            if not gst_rate.is_finite() or gst_rate < 0 or gst_rate > 28:
+                raise ValueError
+        except (ValueError, InvalidOperation):
+            flash("Enter a valid price and GST rate (0–28%).", "error")
+            return redirect(url_for("main.manage_services"))
+        if not name or len(name) > 120 or len(category) > 60:
+            flash("Provide a service name (up to 120 characters) and category (up to 60).", "error")
+            return redirect(url_for("main.manage_services"))
+        existing = db.session.scalar(db.select(Service).where(func.lower(Service.name) == name.lower()))
+        if existing:
+            flash("A service with that name already exists.", "error")
+            return redirect(url_for("main.manage_services"))
+        db.session.add(Service(name=name, category=category, price_paise=price_paise, gst_rate=gst_rate))
+        db.session.commit()
+        flash("Service added to the price catalogue.", "success")
+        return redirect(url_for("main.manage_services"))
+    services = db.session.scalars(db.select(Service).order_by(Service.category, Service.name)).all()
+    return render_template("services.html", services=services)
+
+
+@bp.post("/billing/services/<int:service_id>/edit")
+@login_required
+@roles_required("admin")
+def edit_service(service_id):
+    service = db.get_or_404(Service, service_id)
+    name = request.form.get("name", "").strip()
+    category = request.form.get("category", "").strip() or "General"
+    try:
+        price_paise = rupees_to_paise(request.form.get("price", ""))
+        gst_rate = Decimal(request.form.get("gst_rate", "0").strip())
+        if not gst_rate.is_finite() or gst_rate < 0 or gst_rate > 28:
+            raise ValueError
+    except (ValueError, InvalidOperation):
+        flash("Enter a valid price and GST rate (0–28%).", "error")
+        return redirect(url_for("main.manage_services"))
+    duplicate = db.session.scalar(db.select(Service).where(
+        func.lower(Service.name) == name.lower(), Service.id != service.id
+    )) if name else None
+    if not name or len(name) > 120 or len(category) > 60 or duplicate:
+        flash("Service name/category is invalid or the name is already in use.", "error")
+    else:
+        service.name, service.category = name, category
+        service.price_paise, service.gst_rate = price_paise, gst_rate
+        db.session.commit()
+        flash("Service price and details updated. Existing invoices are unchanged.", "success")
+    return redirect(url_for("main.manage_services"))
+
+
+@bp.post("/billing/services/<int:service_id>/toggle")
+@login_required
+@roles_required("admin")
+def toggle_service(service_id):
+    service = db.get_or_404(Service, service_id)
+    service.is_active = not service.is_active
+    db.session.commit()
+    flash("Service activated." if service.is_active else "Service deactivated; existing invoices are unchanged.", "success")
+    return redirect(url_for("main.manage_services"))
+
+
 @bp.route("/billing", methods=["GET", "POST"])
 @login_required
+@roles_required("admin", "billing")
 def billing():
     if request.method == "POST":
         patient = db.session.get(Patient, request.form.get("patient_id", type=int))
         description = request.form.get("description", "").strip()
-        gst_raw = request.form.get("gst_rate", "5").strip()
+        service_id = request.form.get("service_id", type=int)
+        selected_service = db.session.get(Service, service_id) if service_id else None
+
+        if service_id and (not selected_service or not selected_service.is_active):
+            flash(
+                "That catalogue service is unavailable. Choose an active service or enter a custom item.",
+                "error",
+            )
+            return redirect(url_for("main.billing"))
+
         try:
-            subtotal = rupees_to_paise(request.form.get("subtotal", ""))
-            gst_rate = Decimal(gst_raw)
+            if selected_service:
+                description = selected_service.name
+                subtotal = selected_service.price_paise
+                gst_rate = Decimal(selected_service.gst_rate)
+            else:
+                subtotal = rupees_to_paise(request.form.get("subtotal", ""))
+                gst_rate = Decimal(request.form.get("gst_rate", "5").strip())
+
             if not gst_rate.is_finite() or gst_rate < 0 or gst_rate > 28:
                 raise ValueError("GST rate must be between 0 and 28 percent.")
         except (ValueError, InvalidOperation):
             flash("Enter a valid invoice amount and GST rate (0–28%).", "error")
             return redirect(url_for("main.billing"))
+
         if not patient or not patient.is_active or not description or len(description) > 200:
             flash("Select an active patient and provide a valid description.", "error")
             return redirect(url_for("main.billing"))
-        gst_paise = int((Decimal(subtotal) * gst_rate / Decimal(100)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-        invoice = Invoice(patient_id=patient.id, description=description, subtotal_paise=subtotal,
-                          gst_paise=gst_paise, total_paise=subtotal + gst_paise)
+
+        gst_paise = int(
+            (Decimal(subtotal) * gst_rate / Decimal(100)).quantize(
+                Decimal("1"), rounding=ROUND_HALF_UP
+            )
+        )
+        invoice = Invoice(
+            patient_id=patient.id,
+            description=description,
+            subtotal_paise=subtotal,
+            gst_paise=gst_paise,
+            total_paise=subtotal + gst_paise,
+        )
         db.session.add(invoice)
         db.session.commit()
         flash(f"Invoice #{invoice.id} created successfully.", "success")
-        return redirect(url_for("main.billing"))
-    invoice_list = db.session.scalars(db.select(Invoice).order_by(Invoice.id.desc())).all()
-    patient_list = db.session.scalars(db.select(Patient).where(Patient.is_active.is_(True)).order_by(Patient.full_name)).all()
-    return render_template("billing.html", invoices=invoice_list, patients=patient_list, payment_methods=PAYMENT_METHODS)
+        return redirect(url_for("main.billing", tab="outstanding"))
+
+    search = request.args.get("q", "").strip()[:120]
+    active_tab = request.args.get("tab", "outstanding").strip().lower()
+    if active_tab not in {"outstanding", "history"}:
+        active_tab = "outstanding"
+
+    # Retain support for legacy status/date query parameters. The new UI
+    # intentionally exposes only the compact search field and two tabs.
+    status_filter = request.args.get("status", "").strip()
+    date_from = request.args.get("date_from", "").strip()
+    date_to = request.args.get("date_to", "").strip()
+
+    paid_total = (
+        db.select(func.coalesce(func.sum(Payment.amount_paise), 0))
+        .where(Payment.invoice_id == Invoice.id)
+        .scalar_subquery()
+    )
+
+    invoice_search_conditions = []
+    if search:
+        invoice_search_conditions.extend([
+            Patient.full_name.ilike(f"%{search}%"),
+            Invoice.description.ilike(f"%{search}%"),
+        ])
+        invoice_number = search.upper().replace("INV-", "").lstrip("#")
+        if invoice_number.isdigit():
+            invoice_search_conditions.append(Invoice.id == int(invoice_number))
+
+    invoice_query = db.select(Invoice).join(Patient).order_by(Invoice.id.desc())
+    if invoice_search_conditions:
+        invoice_query = invoice_query.where(or_(*invoice_search_conditions))
+
+    if status_filter == "Paid":
+        invoice_query = invoice_query.where(paid_total >= Invoice.total_paise)
+    elif status_filter == "Partially Paid":
+        invoice_query = invoice_query.where(
+            paid_total > 0, paid_total < Invoice.total_paise
+        )
+    elif status_filter == "Unpaid":
+        invoice_query = invoice_query.where(paid_total == 0)
+    else:
+        status_filter = ""
+
+    try:
+        if date_from:
+            date.fromisoformat(date_from)
+            invoice_query = invoice_query.where(
+                func.date(Invoice.created_at) >= date_from
+            )
+        if date_to:
+            date.fromisoformat(date_to)
+            invoice_query = invoice_query.where(
+                func.date(Invoice.created_at) <= date_to
+            )
+    except ValueError:
+        flash("Enter valid invoice dates.", "error")
+        return redirect(url_for("main.billing", tab=active_tab, q=search))
+
+    # Keep the complete filtered invoice list for compatibility with
+    # existing callers and tests.
+    invoice_list = db.session.scalars(invoice_query).all()
+
+    # Outstanding tab: only invoices with a remaining balance.
+    outstanding_query = (
+        db.select(Invoice)
+        .join(Patient)
+        .where(Invoice.total_paise > paid_total)
+        .order_by(Invoice.id.desc())
+    )
+    if invoice_search_conditions:
+        outstanding_query = outstanding_query.where(or_(*invoice_search_conditions))
+    # Backward compatibility: when legacy status/date parameters are
+    # explicitly supplied, display their filtered invoice results.
+    # Normal Billing visits continue to show outstanding invoices only.
+    legacy_filters_requested = bool(status_filter or date_from or date_to)
+
+    if legacy_filters_requested:
+        outstanding_invoices = invoice_list
+    else:
+        outstanding_invoices = db.session.scalars(outstanding_query).all()
+
+    # Payment History tab: one row per recorded transaction.
+    payment_query = (
+        db.select(Payment)
+        .join(Invoice, Payment.invoice_id == Invoice.id)
+        .join(Patient, Invoice.patient_id == Patient.id)
+        .order_by(Payment.created_at.desc(), Payment.id.desc())
+    )
+    if search:
+        payment_conditions = [
+            Patient.full_name.ilike(f"%{search}%"),
+            Invoice.description.ilike(f"%{search}%"),
+            Payment.method.ilike(f"%{search}%"),
+        ]
+        invoice_number = search.upper().replace("INV-", "").lstrip("#")
+        if invoice_number.isdigit():
+            payment_conditions.append(Invoice.id == int(invoice_number))
+        payment_query = payment_query.where(or_(*payment_conditions))
+
+    payment_history = db.session.scalars(payment_query).all()
+
+    patient_list = db.session.scalars(
+        db.select(Patient)
+        .where(Patient.is_active.is_(True))
+        .order_by(Patient.full_name)
+    ).all()
+
+    service_list = db.session.scalars(
+        db.select(Service)
+        .where(Service.is_active.is_(True))
+        .order_by(Service.name)
+    ).all()
+
+    outstanding_total = sum(
+        invoice.balance_paise for invoice in outstanding_invoices
+    )
+
+    return render_template(
+        "billing.html",
+        invoices=invoice_list,
+        outstanding_invoices=outstanding_invoices,
+        payments=payment_history,
+        patients=patient_list,
+        payment_methods=PAYMENT_METHODS,
+        services=service_list,
+        search=search,
+        active_tab=active_tab,
+        status_filter=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+        total_invoices=len(invoice_list),
+        outstanding_count=len(outstanding_invoices),
+        outstanding_total=outstanding_total,
+        payment_count=len(payment_history),
+        filters_active=bool(search or status_filter or date_from or date_to),
+    )
 
 
 @bp.post("/billing/<int:invoice_id>/payments")
 @login_required
+@roles_required("admin", "billing")
 def record_payment(invoice_id):
     invoice = db.get_or_404(Invoice, invoice_id)
     method = request.form.get("method", "").strip()
@@ -390,11 +663,94 @@ def record_payment(invoice_id):
 @bp.get("/api/summary")
 @login_required
 def api_summary():
-    invoices = db.session.scalars(db.select(Invoice)).all()
-    return jsonify({
+    role = current_user.role
+    result = {
         "patients": db.session.scalar(db.select(func.count(Patient.id)).where(Patient.is_active.is_(True))) or 0,
-        "doctors": db.session.scalar(db.select(func.count(Doctor.id)).where(Doctor.is_active.is_(True))) or 0,
-        "appointments": db.session.scalar(db.select(func.count(Appointment.id))) or 0,
-        "invoices": len(invoices),
-        "outstanding_paise": sum(max(item.balance_paise, 0) for item in invoices),
-    })
+    }
+    if role in CLINICAL_ROLES:
+        result["doctors"] = db.session.scalar(db.select(func.count(Doctor.id)).where(Doctor.is_active.is_(True))) or 0
+        result["appointments"] = db.session.scalar(db.select(func.count(Appointment.id))) or 0
+    if role in ("admin", "billing"):
+        invoices = db.session.scalars(db.select(Invoice)).all()
+        result["invoices"] = len(invoices)
+        result["outstanding_paise"] = sum(max(item.balance_paise, 0) for item in invoices)
+    return jsonify(result)
+
+
+# ---------------------------------------------------------------------------
+# Staff account administration
+# ---------------------------------------------------------------------------
+
+@bp.route("/admin/users", methods=["GET", "POST"])
+@login_required
+@roles_required("admin")
+def manage_users():
+    if current_user.role != "admin":
+        abort(403)
+
+    allowed_roles = ("admin", "receptionist", "doctor", "billing")
+
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        role = request.form.get("role", "receptionist").strip().lower()
+
+        if not username or len(username) > 80:
+            flash("Enter a username between 1 and 80 characters.", "error")
+        elif db.session.scalar(
+            db.select(User).where(func.lower(User.username) == username.lower())
+        ):
+            flash("That username already exists.", "error")
+        elif len(password) < 12:
+            flash("Password must contain at least 12 characters.", "error")
+        elif role not in allowed_roles:
+            flash("Select a valid staff role.", "error")
+        else:
+            user = User(username=username, role=role, is_active=True)
+            user.set_password(password)
+            db.session.add(user)
+            db.session.commit()
+            flash(f"Account '{username}' created successfully.", "success")
+            return redirect(url_for("main.manage_users"))
+
+    users = db.session.scalars(
+        db.select(User).order_by(User.username.asc())
+    ).all()
+    return render_template(
+        "admin_users.html",
+        users=users,
+        allowed_roles=allowed_roles,
+    )
+
+
+@bp.post("/admin/users/<int:user_id>/toggle")
+@login_required
+@roles_required("admin")
+def toggle_user_active(user_id):
+    if current_user.role != "admin":
+        abort(403)
+
+    user = db.session.get(User, user_id)
+    if user is None:
+        abort(404)
+
+    if user.id == current_user.id:
+        flash("You cannot deactivate your own account.", "error")
+        return redirect(url_for("main.manage_users"))
+
+    if user.is_active and user.role == "admin":
+        active_admins = db.session.scalar(
+            db.select(func.count(User.id)).where(
+                User.role == "admin",
+                User.is_active.is_(True),
+            )
+        ) or 0
+        if active_admins <= 1:
+            flash("The last active administrator cannot be deactivated.", "error")
+            return redirect(url_for("main.manage_users"))
+
+    user.is_active = not user.is_active
+    db.session.commit()
+    state = "activated" if user.is_active else "deactivated"
+    flash(f"Account '{user.username}' {state}.", "success")
+    return redirect(url_for("main.manage_users"))

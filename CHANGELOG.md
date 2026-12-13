@@ -1,5 +1,14 @@
 # Changelog
 
+## Billing catalogue upgrade
+
+- Added an administrator-managed service catalogue with categories, rupee prices, and GST rates.
+- Added create, edit, activate, and deactivate workflows with server-side role enforcement and validation.
+- Added catalogue selection to invoice creation while retaining custom invoice entry.
+- Catalogue prices are read and applied server-side; issued invoices retain their original amount when catalogue prices change.
+- Added regression tests for catalogue validation, role permissions, invoice price snapshots, and lifecycle actions.
+
+
 ## 1.0.0 — DevOps foundation
 
 - Added dashboard appointment query and finance summaries.

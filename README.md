@@ -11,7 +11,9 @@ MediFlow is a learning-focused hospital operations application built with Flask 
 - Patient registration, search, editing, and guarded deletion.
 - Doctor directory and doctor registration.
 - Appointment scheduling and status updates, including a basic doctor/time conflict check.
-- Invoice creation with configurable GST rate.
+- Invoice creation with configurable GST rate and an administrator-managed service price catalogue.
+- Reusable service items with categories, prices, and GST rates; billing staff can select catalogue items or enter custom charges.
+- Service price edits and deactivation affect new invoices only; issued invoice amounts remain unchanged.
 - Full and partial payments through Cash, UPI, Card, Insurance, or Bank Transfer.
 - Integer-paise accounting to avoid floating-point currency errors.
 - `/live`, `/health`, `/ready`, `/metrics`, and authenticated `/api/summary` endpoints.

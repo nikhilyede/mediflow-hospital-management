@@ -6,6 +6,7 @@
   <div><span class="mf-eyebrow">CARE TEAM</span><h1>Doctors</h1><p>Manage active clinicians and former staff. Removing a doctor from active staff prevents new bookings while preserving their appointment history.</p></div>
   <div class="mf-count"><strong>{{ doctors|length }}</strong><span>Active clinicians</span></div>
 </section>
+{% if current_user.role in ['admin', 'receptionist'] %}
 <section class="panel mf-panel">
   <div class="mf-section-heading"><div><h2>Add a doctor</h2><p>Only active doctors are available when scheduling appointments.</p></div></div>
   <form method="POST" action="{{ url_for('main.doctors') }}">
@@ -17,6 +18,7 @@
     <button class="btn" type="submit">＋ Add doctor</button>
   </form>
 </section>
+{% endif %}
 <div class="mf-section-heading mf-directory-heading"><div><h2>Active clinical directory</h2><p>Available for new appointment scheduling</p></div></div>
 <div class="doctor-grid">
 {% for doctor in doctors %}
@@ -25,15 +27,17 @@
     <div class="mf-doctor-info"><h3>{{ doctor.name }}</h3><p>{{ doctor.specialty }}</p><span>ACTIVE CLINICIAN · #{{ "%03d"|format(doctor.id) }}</span></div>
     <div class="mf-doctor-actions">
       <span class="pill scheduled">Active</span>
+      {% if current_user.role in ['admin', 'receptionist'] %}
       <form method="POST" action="{{ url_for('main.delete_doctor', doctor_id=doctor.id) }}" onsubmit="return confirm('Remove {{ doctor.name|e }} from active staff? Existing appointments will remain in the history.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn mf-danger-btn" type="submit">Remove from active staff</button>
       </form>
+      {% endif %}
     </div>
   </article>
 {% else %}<div class="panel empty-state">No active doctors. Add a clinician using the form above.</div>{% endfor %}
 </div>
-{% if former_doctors %}
+{% if former_doctors and current_user.role in ['admin', 'receptionist'] %}
 <section class="panel mf-panel" style="margin-top:24px">
   <div class="mf-section-heading"><div><h2>Former / inactive doctors</h2><p>These doctors cannot be selected for new appointments. Their historical records are retained.</p></div><span class="mf-count"><strong>{{ former_doctors|length }}</strong><span>Inactive</span></span></div>
   <div class="table-wrap"><table><thead><tr><th>Doctor</th><th>Specialty</th><th>Status</th><th>Action</th></tr></thead><tbody>

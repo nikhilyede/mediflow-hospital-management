@@ -1,24 +1,14 @@
 # MediFlow — Hospital Management & Billing
 
-MediFlow is a learning-focused hospital operations application built with Flask and PostgreSQL. The repository demonstrates an end-to-end local DevOps workflow: automated tests, Docker, Kubernetes/Minikube, Helm, Jenkins, Trivy, Prometheus, and Grafana.
+MediFlow is a web-based hospital management and billing application built with Python Flask and PostgreSQL.
 
-> **Demo project only.** Use fictional records. Do not enter real patient information or use this project to make clinical decisions. It is not a certified medical or billing system.
+This project also demonstrates practical Cloud and DevOps technologies, including Docker, Kubernetes, Helm, Jenkins, Trivy, Prometheus, and Grafana.
 
-## Application features
-
-- Login with hashed passwords and CSRF protection.
-- Dashboard with patient, doctor, appointment, invoice, payment, and outstanding-balance summaries.
-- Patient registration, search, editing, and guarded deletion.
-- Doctor directory and doctor registration.
-- Appointment scheduling and status updates, including a basic doctor/time conflict check.
-- Invoice creation with configurable GST rate and an administrator-managed service price catalogue.
-- Reusable service items with categories, prices, and GST rates; billing staff can select catalogue items or enter custom charges.
-- Service price edits and deactivation affect new invoices only; issued invoice amounts remain unchanged.
-- Full and partial payments through Cash, UPI, Card, Insurance, or Bank Transfer.
-- Integer-paise accounting to avoid floating-point currency errors.
-- `/live`, `/health`, `/ready`, `/metrics`, and authenticated `/api/summary` endpoints.
+> **Important:** This is an educational portfolio project. Use fictional records only. Do not enter real patient information or use it for clinical decisions. It is not a certified healthcare or billing system.
 
 ## Architecture
+
+MediFlow uses Flask, PostgreSQL, and Jenkins for automated testing and deployment.
 
 ```mermaid
 flowchart TB
@@ -26,187 +16,396 @@ flowchart TB
     APP --> AUTH[Authentication and RBAC]
     APP --> DATA[SQLAlchemy Data Layer]
     DATA --> DB[(PostgreSQL)]
-
-    subgraph CI/CD
-        G[GitHub] --> J[Jenkins Pipeline]
-        J --> T[Pytest]
-        T --> D[Docker Image Build]
-        D --> V[Trivy Security Scans]
-        V --> H[Helm Deployment]
-        H --> K[Minikube Kubernetes]
-    end
-
+    G[GitHub] --> J[Jenkins Pipeline]
+    J --> T[Pytest]
+    T --> D[Docker Image Build]
+    D --> V[Trivy Security Scans]
+    V --> H[Helm Deployment]
+    H --> K[Minikube Kubernetes]
     K --> APP
+    APP --> M["/metrics"]
+    M --> P[Prometheus]
+    P --> GF[Grafana Dashboard]
+## 1. What can MediFlow do?
 
-    subgraph Monitoring
-        APP --> M[/metrics]
-        M --> P[Prometheus]
-        P --> GF[Grafana Dashboard]
-    end
+- Manage patients, doctors, and appointments.
+- Create invoices and record full or partial payments.
+- Manage services, prices, and GST rates.
+- View dashboard summaries and outstanding balances.
+- Manage application users and their permissions.
+- Monitor application health and metrics.
+
+## 2. What do you need?
+
+For the recommended installation:
+
+- Git
+- Docker Desktop with WSL 2 (Windows), or Docker Engine and Docker Compose (Linux).
+- An internet connection.
+
+Check your installations:
+
+```bash
+git --version
+docker --version
+docker compose version
 ```
 
-See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), and the deployment guides in `docs/`.
+## 3. Install and start MediFlow (recommended)
 
-## Repository
+Docker Compose starts the application and PostgreSQL database together.
+
+### Step 1 — Download the project
 
 ```bash
 git clone https://github.com/nikhilyede/mediflow-hospital-management.git
 cd mediflow-hospital-management
 ```
 
-## Local development (SQLite)
+### Step 2 — Configure the application
 
-Python 3.12 or newer is recommended.
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-flask --app run.py init-db
-flask --app run.py seed-demo
-```
-
-If you already have a local admin account, keep using it. Do **not** run `create-admin` again with the same username. For a brand-new database only:
-
-```bash
-flask --app run.py create-admin
-```
-
-Start the app:
-
-```bash
-python run.py
-```
-
-Open http://127.0.0.1:5001. The local development server binds to loopback and uses the existing SQLite database at `instance/mediflow.db` by default.
-
-## Administrator account setup
-
-Create the first administrator only after initializing a **new, empty database**. The command prompts for a username and password (minimum 12 characters), confirms the password, and stores a password hash. It does not print or recover the password later.
-
-- Local SQLite: `flask --app run.py create-admin`
-- Docker PostgreSQL: `docker compose exec app flask --app run.py create-admin`
-- Kubernetes: `kubectl -n mediflow exec deploy/mediflow -- flask --app run.py create-admin`
-
-For an existing installation, continue using its existing administrator account. Do not create another account unnecessarily, and never commit credentials or `.env` files to GitHub.
-
-## Run tests
-
-```bash
-python -m pytest -q
-```
-
-Tests use a temporary SQLite database. They do not access or reset your local `instance/mediflow.db`.
-
-## Docker Compose + PostgreSQL
-
-Copy the example environment file and replace the sample values. Generate a strong secret locally; never commit `.env`.
+Create your environment file:
 
 ```bash
 cp .env.example .env
-# Edit .env: set SECRET_KEY and POSTGRES_PASSWORD to strong unique values
-docker compose up --build -d
-docker compose ps
-docker compose logs -f app
 ```
 
-Open http://127.0.0.1:8001. On a new PostgreSQL database, create the first administrator:
+Open it:
+
+```bash
+nano .env
+```
+
+Set strong, unique values for `SECRET_KEY` and `POSTGRES_PASSWORD`.
+
+If you plan to use Grafana, also set a strong `GRAFANA_PASSWORD`.
+
+Save and exit Nano with `Ctrl + O`, Enter, then `Ctrl + X`.
+
+**Never upload your `.env` file or passwords to GitHub.**
+
+### Step 3 — Start MediFlow
+
+```bash
+docker compose up --build -d
+```
+
+Check that the containers are running:
+
+```bash
+docker compose ps
+```
+
+If you need to inspect application logs:
+
+```bash
+docker compose logs app
+```
+
+### Step 4 — Open the application
+
+Open your browser:
+
+**http://127.0.0.1:8001**
+
+You should see the MediFlow login page.
+
+## 4. Create your administrator account
+
+MediFlow does not come with a default username or password. You create your own administrator account.
+
+For a new Docker installation, run:
 
 ```bash
 docker compose exec app flask --app run.py create-admin
+```
+
+The terminal asks you to enter:
+
+1. A username.
+2. A password.
+3. The password again for confirmation.
+
+Choose a password containing at least 12 characters. Your password will not appear on the screen while you type. This is normal.
+
+After successful creation, return to:
+
+**http://127.0.0.1:8001**
+
+Log in using the username and password you just created.
+
+**Already have an administrator account?** Do not create another one. Use your existing credentials. The application cannot display or recover an existing password.
+
+### Optional: Add sample data
+
+For a demonstration installation, you can add fictional sample doctor records:
+
+```bash
 docker compose exec app flask --app run.py seed-demo
 ```
 
-Stop without deleting database data:
+This step is optional.
+
+## 5. Explore the application
+
+After logging in, the available sections depend on your user role.
+
+| Section | What it does |
+|---|---|
+| Dashboard | Shows application summaries |
+| Patients | Registers and manages patient records |
+| Doctors | Manages doctor information |
+| Appointments | Schedules and updates appointments |
+| Billing | Creates invoices and records payments |
+| Services | Manages service prices and GST |
+| Administration | Manages application users and roles |
+
+## 6. User roles
+
+MediFlow includes four roles:
+
+| Role | Main access |
+|---|---|
+| Admin | User administration and overall management |
+| Receptionist | Patient, doctor, and appointment operations |
+| Doctor | Permitted clinical and appointment functions |
+| Billing | Invoices, services, and payments |
+
+Permissions are enforced by the application, not just by hiding navigation options.
+
+See [Access Control](docs/ACCESS_CONTROL.md) for details.
+
+## 7. Stop, restart, and update
+
+Stop the application:
 
 ```bash
 docker compose down
 ```
 
-**Do not use `docker compose down -v` unless you intentionally want to delete the PostgreSQL volume.**
+This stops the containers but preserves the PostgreSQL data volume.
 
-## Monitoring with Prometheus and Grafana
+Start it again:
+
+```bash
+docker compose up -d
+```
+
+View logs:
+
+```bash
+docker compose logs -f app
+```
+
+Press `Ctrl + C` to stop following the logs.
+
+**Important:** Avoid `docker compose down -v`. The `-v` option removes associated volumes and can delete your database data.
+
+Before updating an existing installation, back up its database and review the release changes.
+
+## 8. Run without Docker (Python development)
+
+This option is for developers who want to work directly with Flask.
+
+You need Python 3.12 or newer.
+
+Create and activate a virtual environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Initialize the local database:
+
+```bash
+flask --app run.py init-db
+```
+
+Create an administrator for a new local database:
+
+```bash
+flask --app run.py create-admin
+```
+
+Start the application:
+
+```bash
+python run.py
+```
+
+Open:
+
+**http://127.0.0.1:5001**
+
+This development setup uses SQLite at `instance/mediflow.db` by default. It is separate from the PostgreSQL database used by Docker and Kubernetes.
+
+See [Local Setup Guide](docs/LOCAL_SETUP.md).
+
+## 9. Run automated tests
+
+Run the test suite:
+
+```bash
+python -m pytest -q
+```
+
+The tests use a temporary SQLite database and do not reset your normal local development database.
+
+## 10. Kubernetes and Helm deployment
+
+MediFlow can also run on a local Kubernetes cluster using Minikube.
+
+You need Docker, Minikube, kubectl, and Helm.
+
+The deployment process includes:
+
+1. Starting Minikube.
+2. Creating the Kubernetes namespace and required Secret.
+3. Building and loading the application image.
+4. Deploying PostgreSQL.
+5. Deploying MediFlow.
+6. Checking application readiness.
+
+Follow the complete instructions in [Kubernetes Deployment Guide](docs/KUBERNETES.md).
+
+If you use WSL without a standalone `kubectl` command, Minikube provides one:
+
+```bash
+minikube kubectl -- get pods -n mediflow
+```
+
+Raw Kubernetes manifests and Helm are alternative deployment methods. Follow one method at a time as explained in the deployment guide.
+
+## 11. Jenkins CI/CD and Trivy
+
+The Jenkins pipeline automates:
+
+1. Source code checkout.
+2. Docker image build.
+3. Automated tests.
+4. Trivy filesystem scan.
+5. Trivy Docker image scan.
+6. Image loading into Minikube.
+7. Helm deployment.
+8. Kubernetes rollout and readiness checks.
+
+Jenkins requires a configured agent with Docker, Trivy, Minikube, kubectl, Helm, and access to the target cluster. The Kubernetes namespace and required Secret must already exist.
+
+See [Jenkins CI/CD Guide](docs/JENKINS.md).
+
+## 12. Prometheus and Grafana monitoring
+
+MediFlow provides application metrics that can be collected by Prometheus and displayed in Grafana.
+
+To start monitoring with Docker Compose, first configure `GRAFANA_PASSWORD` in `.env`, then run:
 
 ```bash
 docker compose --profile monitoring up --build -d
 ```
 
-- Prometheus: http://127.0.0.1:9090
-- Grafana: http://127.0.0.1:3000 (default local demo username `admin`; set `GRAFANA_PASSWORD` in `.env` before starting)
+Open these services:
 
-A Prometheus datasource and MediFlow overview dashboard are provisioned automatically. Metrics are intentionally low-cardinality application counts and health status, not patient-level data.
+| Service | Address |
+|---|---|
+| MediFlow | http://127.0.0.1:8001 |
+| Prometheus | http://127.0.0.1:9090 |
+| Grafana | http://127.0.0.1:3000 |
 
-## Kubernetes with Minikube
+Grafana username: `admin`
 
-Install Docker, kubectl, Minikube, and Helm first. Full commands are in [Kubernetes guide](docs/KUBERNETES.md).
+Grafana password: the value configured in `.env`.
 
-Quick outline:
+See [Monitoring Guide](docs/MONITORING.md) for Docker and Kubernetes instructions.
+
+The application metrics contain aggregate counts and health information, not patient names or payment details.
+
+## 13. Health endpoints
+
+MediFlow provides the following endpoints for health checks and monitoring:
+
+| Endpoint | Purpose |
+|---|---|
+| `/live` | Application liveness |
+| `/ready` | Application readiness |
+| `/health` | Health information |
+| `/metrics` | Prometheus metrics |
+| `/api/summary` | Authenticated application summary |
+
+## 14. Troubleshooting
+
+**Docker is not running**
+
+Check Docker:
 
 ```bash
-minikube start --driver=docker
-minikube addons enable storage-provisioner
-kubectl apply -f k8s/namespace.yaml
-kubectl -n mediflow create secret generic mediflow-secrets \
-  --from-literal=secret-key='REPLACE_WITH_A_LONG_RANDOM_SECRET' \
-  --from-literal=postgres-password='REPLACE_WITH_A_STRONG_PASSWORD' \
-  --from-literal=grafana-password='REPLACE_WITH_A_GRAFANA_PASSWORD'
-docker build -t mediflow:dev .
-minikube image load mediflow:dev
-kubectl apply -f k8s/postgres.yaml
-kubectl -n mediflow rollout status statefulset/postgres --timeout=180s
-kubectl apply -f k8s/app.yaml
-kubectl -n mediflow rollout status deployment/mediflow --timeout=180s
-kubectl -n mediflow port-forward service/mediflow 8000:8000
+docker info
 ```
 
-Open **http://127.0.0.1:8000** while port-forwarding. Use a separate terminal to run `kubectl -n mediflow exec deploy/mediflow -- flask --app run.py create-admin` for a fresh cluster.
+Start Docker Desktop or Docker Engine if necessary.
 
-## Helm
+**The application page does not open**
 
-The chart is in `helm/mediflow`. It expects the existing Kubernetes Secret `mediflow-secrets` with `secret-key` and `postgres-password` keys. The monitoring stack additionally requires `grafana-password`. Jenkins verifies all three keys.
+Check container status:
 
 ```bash
-helm lint ./helm/mediflow
-helm upgrade --install mediflow ./helm/mediflow -n mediflow --create-namespace \
-  --set image.repository=mediflow --set image.tag=dev --wait
+docker compose ps
 ```
 
-## Jenkins + Trivy
+Check application logs:
 
-The `Jenkinsfile` builds a versioned image, runs pytest inside it, scans the filesystem and image with Trivy, then deploys to the configured Minikube profile using Helm and verifies readiness.
+```bash
+docker compose logs app
+```
 
-The Jenkins agent needs Git, Docker access, Trivy, Minikube, kubectl, Helm, curl, Python 3, and a configured Minikube context. Configure `KUBECONFIG` and `MINIKUBE_HOME` as machine-specific Jenkins environment variables. The target cluster must already contain the `mediflow-secrets` Kubernetes Secret:
+Confirm you are visiting `http://127.0.0.1:8001`.
 
-- `secret-key`
-- `postgres-password`
-- `grafana-password`
+**I cannot log in**
 
-The pipeline verifies the existing Kubernetes Secret; it does not create or replace secret values. Each machine must provision its own cluster and secrets. A Jenkins agent with Docker socket access is highly privileged; use a dedicated local lab machine, not a shared or public multi-tenant agent. See [Jenkins guide](docs/JENKINS.md) and [Local setup](docs/LOCAL_SETUP.md).
+For a new database, create the first administrator using the command in Section 4. For an existing database, use its existing administrator credentials. Passwords cannot be displayed by the application.
 
-## Health and observability endpoints
+**Database errors**
 
-| Endpoint | Purpose | Access |
-|---|---|---|
-| `/live` | Process liveness (no database dependency) | Public inside app network |
-| `/health` | Backward-compatible database health check | Public inside app network |
-| `/ready` | Database readiness check | Public inside app network |
-| `/metrics` | Prometheus application counts | Restrict to trusted internal network |
-| `/api/summary` | JSON business summary | Login required |
+Inspect both application and database logs:
 
-## Project documentation
+```bash
+docker compose logs app
+docker compose logs db
+```
+
+Do not delete database volumes as a first troubleshooting step. Back up important data before attempting recovery.
+
+## 15. Project documentation
+
+Detailed technical guides:
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Local setup](docs/LOCAL_SETUP.md)
-- [Docker](docs/DOCKER.md)
-- [Kubernetes](docs/KUBERNETES.md)
-- [Jenkins and Trivy](docs/JENKINS.md)
+- [Local Setup](docs/LOCAL_SETUP.md)
+- [Docker Deployment](docs/DOCKER.md)
+- [Kubernetes and Helm](docs/KUBERNETES.md)
+- [Jenkins CI/CD](docs/JENKINS.md)
 - [Monitoring](docs/MONITORING.md)
-- [Access control](docs/ACCESS_CONTROL.md)
-- [Backup and restore](docs/BACKUP_RESTORE.md)
+- [Access Control](docs/ACCESS_CONTROL.md)
+- [Backup and Restore](docs/BACKUP_RESTORE.md)
 - [Security](docs/SECURITY.md)
-- [Learning roadmap](docs/LEARNING_ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 
-## Current limitations
+## 16. Current limitations
 
-This is a portfolio/lab application, not a production healthcare platform. It implements server-side role-based authorization for administrators, receptionists, doctors and billing staff, but does not provide a comprehensive audit trail, formal database migration framework, automated backup system, email/SMS integration or privacy/compliance certification. Manual PostgreSQL backup and restore-test procedures are documented in `docs/BACKUP_RESTORE.md`; role permissions are documented in `docs/ACCESS_CONTROL.md`. SQLite-to-PostgreSQL deployment starts a separate database; local SQLite records are not automatically copied into PostgreSQL. Plan and test a migration/seed strategy before moving existing records.
+MediFlow is a portfolio and learning application, not a production healthcare platform.
+
+It does not provide healthcare compliance certification, a comprehensive audit trail, a formal database migration framework, automated database backups, or email/SMS integration.
+
+SQLite, Docker PostgreSQL, and Kubernetes PostgreSQL are separate databases. Data is not automatically transferred between them.
+
+---
+
+## Source code
+
+GitHub: https://github.com/nikhilyede/mediflow-hospital-management

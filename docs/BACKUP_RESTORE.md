@@ -71,7 +71,7 @@ pod `mediflow-postgres-0` in namespace `mediflow`.
 
     BACKUP_FILE="$HOME/mediflow-backups/mediflow-k8s-$(date +%Y%m%d-%H%M%S).dump"
 
-    kubectl exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
       'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
       > "$BACKUP_FILE"
 
@@ -86,20 +86,20 @@ does not already exist before creating it.
     BACKUP_FILE="$HOME/mediflow-backups/your-backup-file.dump"
     test -s "$BACKUP_FILE" || exit 1
 
-    kubectl exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
       'createdb -U "$POSTGRES_USER" mediflow_restore_test'
 
-    kubectl exec -i -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -i -n mediflow mediflow-postgres-0 -- sh -c \
       'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges' \
       < "$BACKUP_FILE"
 
-    kubectl exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
       'psql -U "$POSTGRES_USER" -d mediflow_restore_test -c "\dt"'
 
 After reviewing the test database, remove only that test database if
 you no longer need it:
 
-    kubectl exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
       'dropdb -U "$POSTGRES_USER" mediflow_restore_test'
 
 ## 5. Operational recommendations

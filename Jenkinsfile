@@ -11,6 +11,7 @@ pipeline {
         IMAGE_NAME = 'mediflow'
         K8S_NAMESPACE = 'mediflow'
         KUBECONFIG = '/var/lib/jenkins/.kube/config'
+        MINIKUBE_HOME = '/home/nikhil/.minikube'
     }
 
     stages {

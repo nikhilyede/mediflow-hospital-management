@@ -2,34 +2,115 @@
 
 ## Pipeline stages
 
-1. Checkout source from Git.
-2. Create a clean Python virtual environment, install requirements, run pytest.
-3. Build the Docker image with the Jenkins build number.
-4. Scan the repository filesystem with Trivy.
-5. Scan the built image with Trivy.
-6. On `main`, load the image into Minikube and deploy/update the Helm release.
+The Jenkins pipeline performs the following steps:
 
-The pipeline fails when Trivy finds unfixed or fixed HIGH/CRITICAL findings according to the configured policy. Review findings; do not blindly suppress them. A real release process should add image signing, SBOM publishing, approval gates, and a rollback strategy.
+1. Checks out the repository.
+2. Builds a versioned Docker image.
+3. Runs the automated pytest suite inside that image.
+4. Scans the repository filesystem with Trivy.
+5. Scans the built Docker image with Trivy.
+6. Loads the image into the selected Minikube profile.
+7. Verifies the existing Kubernetes application secret.
+8. Deploys the image using Helm.
+9. Waits for rollout and checks the application readiness endpoint.
 
-## Jenkins agent prerequisites
+The pipeline fails when Trivy reports HIGH or CRITICAL vulnerabilities
+under the configured scan policy.
 
-Use a dedicated Linux lab agent labelled `linux-docker-minikube` with Python 3, Docker CLI/daemon access, Trivy, kubectl, Helm, and a working Minikube context. Jenkins must have permission to use the selected cluster.
+## Agent requirements
 
-Create Jenkins **Secret text** credentials with IDs:
+Configure a dedicated Linux Jenkins agent with this label:
 
-- `mediflow-secret-key`
-- `mediflow-postgres-password`
-- `mediflow-grafana-password`
+`linux-docker-minikube`
 
-The Jenkinsfile creates/updates a Kubernetes Secret at deploy time. Do not put credential values in source control or build parameters.
+The agent needs:
 
-## Important Docker socket warning
+- Git
+- Docker CLI and access to a Docker daemon
+- Trivy
+- Minikube
+- kubectl
+- Helm
+- curl
+- Python 3
 
-A Jenkins agent with access to `/var/run/docker.sock` can generally obtain host-level control. Do not run untrusted pull-request jobs on a privileged shared agent. Use a dedicated disposable/local lab VM, isolate credentials, and restrict who can modify the Jenkinsfile.
+The agent must have permission to access its Docker daemon and selected
+Minikube profile. Do not use a shared, untrusted agent with unrestricted
+Docker socket access.
+
+## Machine-specific Jenkins environment
+
+Do not put personal laptop paths in the Jenkinsfile.
+
+Configure these environment variables in Jenkins global properties or
+on the relevant Jenkins agent:
+
+- `KUBECONFIG`: path to that machine's Kubernetes kubeconfig.
+- `MINIKUBE_HOME`: path to that machine's Minikube home directory.
+
+For the current Lenovo/WSL setup, retain these values in Jenkins configuration:
+
+```text
+KUBECONFIG=/var/lib/jenkins/.kube/config
+MINIKUBE_HOME=/home/nikhil/.minikube
+```
+
+On another laptop, use that machine's actual paths. Do not copy another
+person's kubeconfig, client certificates, private keys, or cluster credentials.
+
+The Jenkinsfile currently selects the Minikube profile named `minikube`.
+If a different profile is used, update `MINIKUBE_PROFILE` in the Jenkinsfile
+or configure the pipeline for that profile.
+
+The Jenkins agent must be able to read the kubeconfig and access the
+selected Minikube profile and its image cache. Configure permissions for
+the Jenkins service account on that machine; do not broadly open private
+directories to all users.
+
+## Kubernetes prerequisites
+
+Before the pipeline runs, the target cluster must already have:
+
+- A running Minikube cluster.
+- The `mediflow` namespace.
+- The Helm chart and required Kubernetes resources.
+- The existing `mediflow-secrets` Kubernetes Secret with keys:
+  `secret-key`, `postgres-password`, and `grafana-password`.
+- Persistent storage configured for PostgreSQL.
+
+The pipeline verifies the existing secret and does not print or replace
+its values. Create unique secrets locally on each machine. Never commit
+secret values to Git.
+
+The existing PostgreSQL PVC and data must be preserved during application
+deployments. Do not delete PVCs or run destructive volume cleanup commands.
+
+## Running on another laptop
+
+A developer who only needs the application can use Docker Compose; Jenkins,
+Minikube, Helm, and Trivy are not required.
+
+To reproduce the full CI/CD demonstration, install and configure the
+agent prerequisites, create that machine's Kubernetes secrets and cluster,
+configure the two environment variables above, and use the required
+Jenkins agent label.
+
+A successful pipeline on one laptop does not mean another laptop's
+cluster or database has been provisioned automatically.
+
+## Security note
+
+A Jenkins agent with access to `/var/run/docker.sock` can generally obtain
+host-level control. Use a dedicated local lab machine or isolated VM,
+restrict who can modify the Jenkinsfile, and protect Jenkins credentials
+and Kubernetes access.
 
 ## Troubleshooting
 
-- `minikube status` fails: start Minikube under the same OS user/context as the Jenkins agent.
-- `ImagePullBackOff`: ensure `minikube image load` completed and Helm image tag matches the loaded tag.
-- Secret not found: verify the two Jenkins credentials and namespace.
-- Trivy failure: inspect output and update vulnerable base images/dependencies; do not disable the scan just to get a green build.
+- Minikube status fails: verify `MINIKUBE_HOME`, `KUBECONFIG`, profile name,
+  and Jenkins service-account permissions.
+- Image load fails: verify Jenkins can access the selected Minikube image cache.
+- ImagePullBackOff: verify the loaded image tag matches the Helm deployment tag.
+- Secret validation fails: create the required secret keys in the target namespace.
+- Trivy fails: inspect the findings and update vulnerable packages or base images.
+  Do not disable scanning just to obtain a successful build.

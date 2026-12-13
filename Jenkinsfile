@@ -10,8 +10,7 @@ pipeline {
     environment {
         IMAGE_NAME = 'mediflow'
         K8S_NAMESPACE = 'mediflow'
-        KUBECONFIG = '/var/lib/jenkins/.kube/config'
-        MINIKUBE_HOME = '/home/nikhil/.minikube'
+        MINIKUBE_PROFILE = 'minikube'
     }
 
     stages {
@@ -70,8 +69,11 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "Checking Minikube..."
-                    minikube status
+                    : "${KUBECONFIG:?Configure KUBECONFIG in Jenkins for this agent}"
+                    : "${MINIKUBE_HOME:?Configure MINIKUBE_HOME in Jenkins for this agent}"
+
+                    echo "Checking Minikube profile: ${MINIKUBE_PROFILE}..."
+                    minikube -p "${MINIKUBE_PROFILE}" status
 
                     echo "Checking existing Kubernetes secret..."
                     kubectl get secret mediflow-secrets \
@@ -88,7 +90,7 @@ print("Existing application secrets verified; no changes made.")
 '
 
                     echo "Loading versioned image..."
-                    minikube image load ${IMAGE_NAME}:${BUILD_NUMBER}
+                    minikube -p "${MINIKUBE_PROFILE}" image load ${IMAGE_NAME}:${BUILD_NUMBER}
 
                     echo "Deploying with Helm..."
                     helm upgrade --install mediflow ./helm/mediflow \

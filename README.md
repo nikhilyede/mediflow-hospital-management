@@ -101,7 +101,7 @@ docker compose ps
 docker compose logs -f app
 ```
 
-Open http://127.0.0.1:8000. On a new PostgreSQL database, create the first administrator:
+Open http://127.0.0.1:8001. On a new PostgreSQL database, create the first administrator:
 
 ```bash
 docker compose exec app flask --app run.py create-admin
@@ -150,7 +150,7 @@ kubectl -n mediflow rollout status deployment/mediflow --timeout=180s
 kubectl -n mediflow port-forward service/mediflow 8000:8000
 ```
 
-Open http://127.0.0.1:8000. Use a separate terminal to run `kubectl -n mediflow exec deploy/mediflow -- flask --app run.py create-admin` for a fresh cluster.
+Open http://127.0.0.1:8001. Use a separate terminal to run `kubectl -n mediflow exec deploy/mediflow -- flask --app run.py create-admin` for a fresh cluster.
 
 ## Helm
 
@@ -164,14 +164,14 @@ helm upgrade --install mediflow ./helm/mediflow -n mediflow --create-namespace \
 
 ## Jenkins + Trivy
 
-The `Jenkinsfile` runs tests, builds an image, scans the filesystem and image for HIGH/CRITICAL vulnerabilities, then deploys `main` to local Minikube using Helm.
+The `Jenkinsfile` builds a versioned image, runs pytest inside it, scans the filesystem and image with Trivy, then deploys to the configured Minikube profile using Helm and verifies readiness.
 
-The Jenkins agent needs Python 3, Docker access, Trivy, kubectl, Helm, and a configured Minikube context. Add two Jenkins Secret Text credentials:
+The Jenkins agent needs Git, Docker access, Trivy, Minikube, kubectl, Helm, curl, Python 3, and a configured Minikube context. Configure `KUBECONFIG` and `MINIKUBE_HOME` as machine-specific Jenkins environment variables. The target cluster must already contain the `mediflow-secrets` Kubernetes Secret:
 
 - `mediflow-secret-key`
 - `mediflow-postgres-password`
 
-The pipeline creates/updates the Kubernetes Secret without storing credentials in Git. A Jenkins agent with Docker socket access is highly privileged; use a dedicated local lab machine, not a shared or public multi-tenant agent. See [Jenkins guide](docs/JENKINS.md).
+The pipeline verifies the existing Kubernetes Secret; it does not create or replace secret values. Each machine must provision its own cluster and secrets. A Jenkins agent with Docker socket access is highly privileged; use a dedicated local lab machine, not a shared or public multi-tenant agent. See [Jenkins guide](docs/JENKINS.md) and [Local setup](docs/LOCAL_SETUP.md).
 
 ## Health and observability endpoints
 

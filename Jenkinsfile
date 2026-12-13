@@ -96,7 +96,6 @@ print("Existing application secrets verified; no changes made.")
 
                     echo "Loading versioned image from the Docker daemon..."
                     minikube -p "${MINIKUBE_PROFILE}" image load \
-                      --daemon=true \
                       --overwrite=true \
                       "${IMAGE_NAME}:${BUILD_NUMBER}"
 

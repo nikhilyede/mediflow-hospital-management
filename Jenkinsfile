@@ -20,24 +20,23 @@ pipeline {
             }
         }
 
-        stage('Install dependencies and test') {
-            steps {
-                sh '''
-                    docker run --rm \
-                      -v "$WORKSPACE:/workspace" \
-                      -w /workspace \
-                      python:3.12-slim \
-                      sh -c "pip install --no-cache-dir -r requirements.txt pytest && python -m pytest -q -p no:cacheprovider"
-                '''
-            }
-        }
-
         stage('Build Docker image') {
             steps {
                 sh '''
                     docker build --pull \
                       -t ${IMAGE_NAME}:${BUILD_NUMBER} \
                       -t ${IMAGE_NAME}:ci .
+                '''
+            }
+        }
+
+        stage('Run automated tests') {
+            steps {
+                sh '''
+                    docker run --rm \
+                      --entrypoint python \
+                      ${IMAGE_NAME}:${BUILD_NUMBER} \
+                      -m pytest -q -p no:cacheprovider
                 '''
             }
         }

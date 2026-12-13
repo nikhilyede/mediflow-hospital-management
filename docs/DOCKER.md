@@ -16,7 +16,7 @@ docker compose logs -f app
 docker compose exec app flask --app run.py init-db
 ```
 
-The app is bound to `127.0.0.1:8000`. PostgreSQL is reachable only on the internal Compose network. Data persists in `postgres_data`.
+The app is published on `127.0.0.1:8001` on the host and port `8000` inside the container. Open `http://127.0.0.1:8001`. PostgreSQL is reachable only on the internal Compose network. Data persists in `postgres_data`.
 
 ## Admin and demo data
 

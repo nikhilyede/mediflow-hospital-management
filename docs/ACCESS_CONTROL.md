@@ -1,0 +1,61 @@
+# MediFlow Access Control
+
+MediFlow implements server-side role-based access control using Flask-Login
+and route-level authorization decorators.
+
+## Staff roles
+
+| Capability | Admin | Receptionist | Doctor | Billing |
+|---|---:|---:|---:|---:|
+| View clinical dashboard and records | Yes | Yes | Yes | No |
+| View patients | Yes | Yes | Yes | No |
+| Add or edit patients | Yes | Yes | No | No |
+| Archive or restore patients | Yes | Yes | No | No |
+| View doctors | Yes | Yes | Yes | No |
+| Add, deactivate or reactivate doctors | Yes | Yes | No | No |
+| View appointments | Yes | Yes | Yes | No |
+| Create appointments | Yes | Yes | No | No |
+| Update appointment status | Yes | Yes | Yes | No |
+| Access billing and invoices | Yes | No | No | Yes |
+| Record invoice payments | Yes | No | No | Yes |
+| Manage service catalogue | Yes | No | No | No |
+| Manage staff accounts | Yes | No | No | No |
+
+## Authorization implementation
+
+- `roles_required()` enforces permissions on the server.
+- Clinical access is restricted to admin, receptionist and doctor roles.
+- Clinical management is restricted to admin and receptionist roles.
+- Billing access is restricted to admin and billing roles.
+- Service catalogue and staff account administration are admin-only.
+- Inactive user accounts cannot successfully log in.
+- The last active administrator cannot be deactivated.
+- Users cannot deactivate their own account through staff management.
+
+## Creating the first administrator
+
+For a new database without an administrator, run:
+
+    flask --app run.py create-admin
+
+For Docker Compose:
+
+    docker compose exec app flask --app run.py create-admin
+
+The command interactively prompts for a username and password. Password
+input is hidden and the password must meet the application's minimum
+length requirement. Do not create another administrator if one already
+exists.
+
+## Security limitations
+
+MediFlow is a portfolio and learning application, not a certified
+healthcare platform. Role-based access control does not establish
+HIPAA, DPDP or other regulatory compliance.
+
+The application does not provide a comprehensive audit trail, formal
+privacy controls, independent security certification or production-grade
+identity management.
+
+Do not use real patient records or expose this application publicly as
+a production hospital system.

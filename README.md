@@ -191,10 +191,12 @@ The pipeline verifies the existing Kubernetes Secret; it does not create or repl
 - [Kubernetes](docs/KUBERNETES.md)
 - [Jenkins and Trivy](docs/JENKINS.md)
 - [Monitoring](docs/MONITORING.md)
+- [Access control](docs/ACCESS_CONTROL.md)
+- [Backup and restore](docs/BACKUP_RESTORE.md)
 - [Security](docs/SECURITY.md)
 - [Learning roadmap](docs/LEARNING_ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 
 ## Current limitations
 
-This is a portfolio/lab application, not a production healthcare platform. It has no role-based authorization matrix, audit trail, database migration framework, backup automation, email/SMS integration, or formal privacy/compliance certification. SQLite-to-PostgreSQL deployment starts a separate database; local SQLite records are not automatically copied into PostgreSQL. Plan and test a migration/seed strategy before using any existing records in a different database.
+This is a portfolio/lab application, not a production healthcare platform. It implements server-side role-based authorization for administrators, receptionists, doctors and billing staff, but does not provide a comprehensive audit trail, formal database migration framework, automated backup system, email/SMS integration or privacy/compliance certification. Manual PostgreSQL backup and restore-test procedures are documented in `docs/BACKUP_RESTORE.md`; role permissions are documented in `docs/ACCESS_CONTROL.md`. SQLite-to-PostgreSQL deployment starts a separate database; local SQLite records are not automatically copied into PostgreSQL. Plan and test a migration/seed strategy before moving existing records.

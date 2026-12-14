@@ -16,7 +16,13 @@ docker compose logs -f app
 
 The app is published on `127.0.0.1:8001` on the host and port `8000` inside the container. Open `http://127.0.0.1:8001`. PostgreSQL is reachable only on the internal Compose network. Data persists in `postgres_data`.
 
-## Admin and demo data
+This PostgreSQL database is independent of the local SQLite database and the Kubernetes PostgreSQL database. Data is not automatically synchronized between environments.
+
+## Admin and optional demo data
+
+Create the first administrator for a fresh installation. Seed demo data only
+if you intentionally want sample records in that environment. Do not rerun
+demo seeding against an environment containing records you want to preserve.
 
 ```bash
 docker compose exec app flask --app run.py create-admin

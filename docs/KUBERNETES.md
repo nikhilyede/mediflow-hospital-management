@@ -1,5 +1,13 @@
 # Kubernetes with Minikube
 
+Kubernetes uses its own PostgreSQL StatefulSet and persistent volume claim.
+Its database is independent of Docker Compose PostgreSQL and local SQLite;
+records are not automatically synchronized.
+
+Choose either the raw-manifest deployment or the Helm deployment below.
+They are alternative ways to deploy MediFlow; do not apply both methods to
+the same installation.
+
 ## Prerequisites
 
 Docker, Minikube, and Helm installed locally. Use `minikube kubectl --` for Kubernetes commands. Start a single-node learning cluster:
@@ -10,7 +18,7 @@ minikube addons enable storage-provisioner
 minikube kubectl -- get nodes
 ```
 
-## Deploy using raw manifests
+## Deploy using raw manifests (alternative to Helm)
 
 ```bash
 minikube kubectl -- apply -f k8s/namespace.yaml
@@ -28,14 +36,18 @@ minikube kubectl -- -n mediflow get pods,svc,pvc
 minikube kubectl -- -n mediflow port-forward service/mediflow 8000:8000
 ```
 
-Open `http://127.0.0.1:8000`. Create the first administrator in another terminal:
+Open `http://127.0.0.1:8000`.
+
+Create the first administrator for a fresh installation in another terminal.
+Seed demo data only if you intentionally want sample records. Do not rerun
+demo seeding against an environment containing records you want to preserve.
 
 ```bash
 minikube kubectl -- -n mediflow exec deploy/mediflow -- flask --app run.py create-admin
 minikube kubectl -- -n mediflow exec deploy/mediflow -- flask --app run.py seed-demo
 ```
 
-## Helm deployment
+## Helm deployment (alternative to raw manifests)
 
 Create the namespace and secret as above, build/load an image, then:
 

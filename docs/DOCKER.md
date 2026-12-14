@@ -12,8 +12,6 @@ cp .env.example .env
 docker compose up --build -d
 docker compose ps
 docker compose logs -f app
-# Apply additive schema updates to an existing PostgreSQL volume
-docker compose exec app flask --app run.py init-db
 ```
 
 The app is published on `127.0.0.1:8001` on the host and port `8000` inside the container. Open `http://127.0.0.1:8001`. PostgreSQL is reachable only on the internal Compose network. Data persists in `postgres_data`.
@@ -35,4 +33,4 @@ docker compose down
 
 `docker compose down` preserves named volumes. `docker compose down -v` deletes the database volume and should be treated as destructive. A Compose PostgreSQL database is separate from the developer's local SQLite database; no patient rows are copied automatically.
 
-For an existing Compose database, run `flask --app run.py init-db` inside the app container after deploying the updated image. This creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed. Existing rows are preserved. This is not a general-purpose database migration framework and does not handle arbitrary schema changes. Do not remove the PostgreSQL volume.
+The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts, including when an updated image starts against an existing Compose database. This creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed. Existing rows are preserved. This is not a general-purpose database migration framework and does not handle arbitrary schema changes. Back up the database before upgrades and do not remove the PostgreSQL volume.

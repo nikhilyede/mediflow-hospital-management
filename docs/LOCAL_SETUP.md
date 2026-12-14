@@ -45,6 +45,12 @@ Open:
 
 - MediFlow: http://127.0.0.1:8001
 
+The Docker entrypoint runs `flask --app run.py init-db` before Gunicorn
+starts. It creates missing tables and applies limited, additive `is_active`
+column updates to the user, patient, and doctor tables when needed. Existing
+records are preserved. This is not a general-purpose database migration
+framework.
+
 For a brand-new database only, create an administrator:
 
 ```bash

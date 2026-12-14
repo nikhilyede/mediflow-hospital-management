@@ -20,7 +20,7 @@
 
 ## Persistence
 
-Docker Compose uses a named PostgreSQL volume. Kubernetes uses a StatefulSet with a PVC. Deleting a pod does not delete the PVC. Do not delete volumes/PVCs casually. The application entrypoint runs `flask init-db` before Gunicorn starts. This command creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed; it preserves existing rows. It is not a general-purpose database migration framework and does not handle arbitrary schema changes.
+Docker Compose uses a named PostgreSQL volume. Kubernetes uses a StatefulSet with a PVC for PostgreSQL. The Kubernetes monitoring manifest also provisions PVCs for Prometheus and Grafana. Deleting a pod does not delete its PVC. Do not delete volumes/PVCs casually. The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts. This command creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed; it preserves existing rows. It is not a general-purpose database migration framework and does not handle arbitrary schema changes.
 
 ## Trust boundaries
 

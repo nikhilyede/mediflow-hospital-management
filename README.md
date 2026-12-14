@@ -398,6 +398,27 @@ Detailed technical guides:
 - [Security](docs/SECURITY.md)
 - [Changelog](CHANGELOG.md)
 
+## Project screenshots
+
+The screenshots below demonstrate MediFlow's application features, Jenkins CI/CD pipeline, Kubernetes deployment, and Grafana monitoring.
+
+All records displayed in these screenshots use fictional demo data created for portfolio demonstration. No real patient or staff records are included.
+
+| Area | Screenshot |
+|---|---|
+| Login | ![MediFlow login](docs/screenshots/01-login-page.png) |
+| Dashboard | ![MediFlow dashboard](docs/screenshots/02-dashboard.png) |
+| Patient registration | ![Patient registration](docs/screenshots/03-patient-registration.png) |
+| Doctor management | ![Doctor management](docs/screenshots/04-doctors-management.png) |
+| Appointment scheduling | ![Appointment scheduling](docs/screenshots/05-appointment-scheduling.png) |
+| Staff accounts | ![Staff accounts](docs/screenshots/06-staff-accounts.png) |
+| Invoice creation | ![Invoice creation](docs/screenshots/07-billing-create-invoice.png) |
+| Invoice register and payments | ![Invoice register and payments](docs/screenshots/08-billing-invoice-register-and-payments.png) |
+| Service price catalogue | ![Service price catalogue](docs/screenshots/09-service-price-catalogue.png) |
+| Jenkins CI/CD | ![Jenkins CI/CD pipeline](docs/screenshots/10-jenkins-cicd-pipeline.png) |
+| Kubernetes and Minikube | ![Kubernetes Minikube resources](docs/screenshots/11-kubernetes-minikube-resources.png) |
+| Grafana monitoring | ![Grafana monitoring dashboard](docs/screenshots/12-grafana-monitoring-dashboard.png) |
+
 ## 16. Current limitations
 
 MediFlow is a portfolio and learning application, not a production healthcare platform.

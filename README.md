@@ -166,7 +166,11 @@ For a demonstration installation, you can add fictional sample doctor records:
 docker compose exec app flask --app run.py seed-demo
 ```
 
-This step is optional.
+This step is optional. It adds four fictional doctors when matching
+names do not already exist. It does not reset existing records, but it
+does add records to the database used by the application. Run it only
+in a fresh or demonstration environment, not in a database you want
+to keep unchanged.
 
 ## 5. Explore the application
 
@@ -191,7 +195,7 @@ MediFlow includes four roles:
 | Admin | User administration and overall management |
 | Receptionist | Patient, doctor, and appointment operations |
 | Doctor | Permitted clinical and appointment functions |
-| Billing | Invoices, services, and payments |
+| Billing | Invoices and payments |
 
 Permissions are enforced by the application, not just by hiding navigation options.
 

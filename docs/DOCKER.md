@@ -35,4 +35,4 @@ docker compose down
 
 `docker compose down` preserves named volumes. `docker compose down -v` deletes the database volume and should be treated as destructive. A Compose PostgreSQL database is separate from the developer's local SQLite database; no patient rows are copied automatically.
 
-For an existing Compose database, run `flask --app run.py init-db` inside the app container after deploying the updated image. This applies additive patient/doctor active-status columns and preserves existing rows. Do not remove the PostgreSQL volume.
+For an existing Compose database, run `flask --app run.py init-db` inside the app container after deploying the updated image. This creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed. Existing rows are preserved. This is not a general-purpose database migration framework and does not handle arbitrary schema changes. Do not remove the PostgreSQL volume.

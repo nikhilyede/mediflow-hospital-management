@@ -6,9 +6,9 @@
 - Flask-Login protects application pages and the JSON summary route.
 - Flask-WTF CSRF protection is enabled for forms.
 - Session cookies are HTTP-only and SameSite=Lax. Enable `SESSION_COOKIE_SECURE=true` only when serving over HTTPS. Production mode rejects the built-in development secret.
-- Production mode refuses the built-in development secret key.
 - Docker runs as a non-root user; Kubernetes drops Linux capabilities, disables privilege escalation, uses a read-only root filesystem, and defines CPU/memory requests and limits.
 - PostgreSQL is internal to the Compose/Kubernetes network and uses persistent storage.
+- Jenkins CI/CD runs Trivy filesystem and container-image scans and fails the pipeline when configured HIGH or CRITICAL vulnerabilities are detected, subject to Trivy's scan database and configuration.
 - `/metrics` contains aggregate operational counts only; restrict network access to monitoring systems.
 
 ## Required operator practices
@@ -23,4 +23,4 @@
 
 ## Not production-ready
 
-This repository is not HIPAA/DPDP or other healthcare compliance certified. It lacks comprehensive role-based authorization, audit logging, formal data retention controls, encrypted field-level storage, managed secrets, database migrations, backup automation, and independent security testing. Do not deploy it with real patient records or expose it publicly as a real hospital system.
+This repository is not HIPAA/DPDP or other healthcare compliance certified. It lacks an enterprise-grade authorization and compliance framework, comprehensive audit logging, formal data retention controls, encrypted field-level storage, managed secrets, database migrations, backup automation, and independent security testing. Do not deploy it with real patient records or expose it publicly as a real hospital system.

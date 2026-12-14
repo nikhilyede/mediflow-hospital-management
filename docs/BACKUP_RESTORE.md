@@ -1,7 +1,7 @@
-# PostgreSQL Backup and Restore
+# Database Backup and Restore
 
-This guide documents manual PostgreSQL backup and restore verification
-for MediFlow Docker Compose and Kubernetes deployments.
+This guide documents manual SQLite and PostgreSQL backup and restore
+verification for MediFlow local development, Docker Compose, and Kubernetes.
 
 ## Important precautions
 
@@ -13,6 +13,85 @@ for MediFlow Docker Compose and Kubernetes deployments.
 - Restore tests below use a separate database and do not replace the active
   MediFlow database.
 - These procedures are manual; they do not configure scheduled backups.
+
+## Local SQLite backup and restore test
+
+This applies to Python local development when using the default
+`instance/mediflow.db` SQLite database. It does not apply to Docker Compose
+or Kubernetes PostgreSQL.
+
+Create a protected backup directory and use Python's SQLite backup API.
+This is safer than copying a database file while the application may be
+running.
+
+    mkdir -p "$HOME/mediflow-backups"
+    chmod 700 "$HOME/mediflow-backups"
+
+    BACKUP_FILE="$HOME/mediflow-backups/mediflow-sqlite-$(date +%Y%m%d-%H%M%S).db"
+
+    python3 - "$BACKUP_FILE" <<'PYTHON'
+    import sqlite3
+    import sys
+    from pathlib import Path
+
+    source_path = Path("instance/mediflow.db")
+    backup_path = Path(sys.argv[1])
+
+    if not source_path.is_file():
+        raise SystemExit(f"SQLite database not found: {source_path}")
+
+    source = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True)
+    destination = sqlite3.connect(backup_path)
+    try:
+        source.backup(destination)
+        result = destination.execute("PRAGMA integrity_check").fetchone()[0]
+        if result != "ok":
+            raise SystemExit(f"Backup integrity check failed: {result}")
+    finally:
+        destination.close()
+        source.close()
+    PYTHON
+
+    chmod 600 "$BACKUP_FILE"
+    test -s "$BACKUP_FILE" && ls -lh "$BACKUP_FILE"
+
+To test restoration, set `BACKUP_FILE` to the path of an existing
+SQLite backup. The procedure refuses to overwrite an existing test file
+and never replaces the active SQLite database.
+
+    BACKUP_FILE="$HOME/mediflow-backups/your-sqlite-backup.db"
+    test -s "$BACKUP_FILE" || exit 1
+
+    TEST_DB="$HOME/mediflow-backups/mediflow-sqlite-restore-test-$(date +%Y%m%d-%H%M%S).db"
+
+    python3 - "$BACKUP_FILE" "$TEST_DB" <<'PYTHON'
+    import sqlite3
+    import sys
+    from pathlib import Path
+
+    backup_path = Path(sys.argv[1])
+    test_path = Path(sys.argv[2])
+
+    if not backup_path.is_file():
+        raise SystemExit("Backup file does not exist.")
+    if test_path.exists():
+        raise SystemExit("Test database already exists; choose another path.")
+
+    source = sqlite3.connect(f"file:{backup_path}?mode=ro", uri=True)
+    destination = sqlite3.connect(test_path)
+    try:
+        source.backup(destination)
+        result = destination.execute("PRAGMA integrity_check").fetchone()[0]
+        if result != "ok":
+            raise SystemExit(f"Restore integrity check failed: {result}")
+        print("SQLite restore test passed.")
+    finally:
+        destination.close()
+        source.close()
+    PYTHON
+
+Review the test database before removing it. Keep the original backup.
+Do not point the running application at the test database.
 
 ## 1. Docker Compose backup
 

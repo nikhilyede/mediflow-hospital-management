@@ -16,6 +16,10 @@ Open the following addresses:
 - Grafana: http://127.0.0.1:3000
 
 Grafana username is `admin`. Use the password configured in `.env` as `GRAFANA_PASSWORD`.
+Set a strong, unique password before starting monitoring; the Compose
+configuration has a local-only fallback password if the variable is unset.
+Prometheus and Grafana data are stored in the `prometheus_data` and
+`grafana_data` named volumes.
 
 ## 2. Kubernetes monitoring
 
@@ -29,7 +33,10 @@ Apply monitoring resources with: `minikube kubectl -- apply -f k8s/monitoring.ya
 
 Check resources with: `minikube kubectl -- get pods,pvc -n mediflow`
 
-The existing `mediflow-secrets` Kubernetes Secret must contain the `grafana-password` key. The Grafana username is `admin`.
+The existing `mediflow-secrets` Kubernetes Secret must contain the
+`grafana-password` key. The Grafana username is `admin`. Grafana reads
+its password from this Secret; do not print or commit the value.
+Prometheus and Grafana data are stored in their respective 1 GiB PVCs.
 
 Forward Prometheus port 9090 and Grafana port 3000 using separate terminals:
 
@@ -42,7 +49,11 @@ Open http://127.0.0.1:9090 and http://127.0.0.1:3000. Use the password stored in
 
 Try `mediflow_app_up`, `mediflow_patients_total`, `mediflow_doctors_total`, `mediflow_appointments_total`, and `mediflow_invoices_total` in Prometheus.
 
-These metrics are aggregate counts. They do not expose patient names or payment details, and they are not request-rate or latency metrics.
+Prometheus scrapes the application `/metrics` endpoint every 15 seconds
+in both configurations.
+
+These metrics are aggregate counts. They do not expose patient names or
+payment details, and they are not request-rate or latency metrics.
 
 ## 4. Limitations
 

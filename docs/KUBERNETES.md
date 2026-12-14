@@ -24,8 +24,6 @@ minikube kubectl -- apply -f k8s/postgres.yaml
 minikube kubectl -- -n mediflow rollout status statefulset/postgres --timeout=180s
 minikube kubectl -- apply -f k8s/app.yaml
 minikube kubectl -- -n mediflow rollout status deployment/mediflow --timeout=180s
-# Apply additive schema updates to an existing persistent database
-minikube kubectl -- -n mediflow exec deploy/mediflow -- flask --app run.py init-db
 minikube kubectl -- -n mediflow get pods,svc,pvc
 minikube kubectl -- -n mediflow port-forward service/mediflow 8000:8000
 ```
@@ -62,7 +60,7 @@ The monitoring manifest expects the `grafana-password` key in `mediflow-secrets`
 minikube kubectl -- -n mediflow port-forward service/grafana 3000:3000
 ```
 
-Grafana is provided as a learning deployment. Set a unique admin password before exposing it beyond localhost. For persistent monitoring data, add PVCs rather than using the example's ephemeral Prometheus storage.
+Grafana and Prometheus are provided as learning deployments. Both use persistent volume claims in the supplied monitoring manifest. Set a unique Grafana admin password before exposing it beyond localhost.
 
 ## Operations and cleanup
 
@@ -75,4 +73,4 @@ minikube kubectl -- -n mediflow rollout restart deployment/mediflow
 
 Deleting the namespace removes its workloads and PVC objects. Depending on the storage provisioner/reclaim policy, underlying storage may also be deleted. Back up before cleanup.
 
-For upgrades that reuse an existing PostgreSQL PVC, run `flask --app run.py init-db` in the updated application pod after rollout. This applies additive patient/doctor active-status columns and preserves existing rows. Back up persistent data before upgrades.
+The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts. This creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed; existing rows are preserved. It is not a general-purpose migration framework. Back up the database before upgrading an existing PostgreSQL PVC.

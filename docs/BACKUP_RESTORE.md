@@ -46,7 +46,7 @@ database does not already exist before creating it.
       'createdb -U "$POSTGRES_USER" mediflow_restore_test'
 
     docker compose exec -T db sh -c \
-      'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges' \
+      'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges --exit-on-error' \
       < "$BACKUP_FILE"
 
     docker compose exec db sh -c \
@@ -90,7 +90,7 @@ does not already exist before creating it.
       'createdb -U "$POSTGRES_USER" mediflow_restore_test'
 
     minikube kubectl -- exec -i -n mediflow mediflow-postgres-0 -- sh -c \
-      'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges' \
+      'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges --exit-on-error' \
       < "$BACKUP_FILE"
 
     minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \

@@ -43,9 +43,9 @@ For Docker Compose:
     docker compose exec app flask --app run.py create-admin
 
 The command interactively prompts for a username and password. Password
-input is hidden and the password must meet the application's minimum
-length requirement. Do not create another administrator if one already
-exists.
+input is hidden and must contain at least 12 characters. Duplicate
+usernames are rejected, but the command does not prevent creating multiple
+administrator accounts. Create additional administrators only when needed.
 
 ## Security limitations
 

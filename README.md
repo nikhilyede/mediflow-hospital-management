@@ -1,21 +1,41 @@
 # MediFlow — Hospital Management & Billing
 
-MediFlow is a web-based hospital management and billing application built with Python Flask and PostgreSQL.
+MediFlow is a web-based hospital management and billing application built with Python Flask and SQLAlchemy. It supports SQLite for local development and PostgreSQL for Docker Compose and Kubernetes deployments.
 
 This project also demonstrates practical Cloud and DevOps technologies, including Docker, Kubernetes, Helm, Jenkins, Trivy, Prometheus, and Grafana.
 
 > **Important:** This is an educational portfolio project. Use fictional records only. Do not enter real patient information or use it for clinical decisions. It is not a certified healthcare or billing system.
 
+## Choose your setup
+
+MediFlow has three independent runtime environments. Choose the one that matches what you want to do; their databases are not shared or automatically synchronized.
+
+| Setup | Application | Database | Data storage |
+|---|---|---|---|
+| Python local development | Flask development server (`127.0.0.1:5001`) | SQLite | `instance/mediflow.db` |
+| Docker Compose (recommended) | Container (`127.0.0.1:8001`) | PostgreSQL 16 | Compose named volume `postgres_data` |
+| Kubernetes / Minikube | Kubernetes deployment (accessed with port-forward) | PostgreSQL 16 StatefulSet | Its own persistent volume claim (PVC) |
+
+**Important data-separation rule:** The SQLite database, Compose PostgreSQL database, and Kubernetes PostgreSQL database are three separate data stores. Creating or changing patients, appointments, invoices, users, or payments in one environment does not update the others. Cloning or pulling the Git repository copies application code, not database records. Jenkins builds and deploys the application; it does not copy or synchronize database contents.
+
+If you want to keep using records already entered in one environment, continue using that same environment and its existing database storage. Do not seed, initialize, delete volumes, or recreate PVCs as a way to move between setups. See [Backup and Restore](docs/BACKUP_RESTORE.md) before intentionally moving database data.
+
 ## Architecture
 
-MediFlow uses Flask, PostgreSQL, and Jenkins for automated testing and deployment.
+MediFlow uses Flask and SQLAlchemy across all setups. Each deployment connects to its own SQLite or PostgreSQL database. Jenkins automates testing and Kubernetes deployment.
 
 ```mermaid
 flowchart TB
     U[Users / Browser] --> APP[Flask Application]
     APP --> AUTH[Authentication and RBAC]
     APP --> DATA[SQLAlchemy Data Layer]
-    DATA --> DB[(PostgreSQL)]
+    DATA --> SQLITE[(Local development<br/>SQLite)]
+    DATA --> COMPOSE[(Docker Compose<br/>PostgreSQL 16)]
+    DATA --> K8SDB[(Kubernetes / Minikube<br/>PostgreSQL 16)]
+    NOTE[Three independent environments<br/>No automatic data synchronization]
+    NOTE -.-> SQLITE
+    NOTE -.-> COMPOSE
+    NOTE -.-> K8SDB
     G[GitHub] --> J[Jenkins Pipeline]
     J --> T[Pytest]
     T --> D[Docker Image Build]
@@ -246,7 +266,7 @@ Open:
 
 **http://127.0.0.1:5001**
 
-This development setup uses SQLite at `instance/mediflow.db` by default. It is separate from the PostgreSQL database used by Docker and Kubernetes.
+This development setup uses SQLite at `instance/mediflow.db` by default. It is separate from both PostgreSQL databases: Docker Compose has its own named volume, and Kubernetes has its own PostgreSQL StatefulSet PVC. Data is not copied between these environments.
 
 See [Local Setup Guide](docs/LOCAL_SETUP.md).
 

@@ -17,6 +17,27 @@ The Jenkins pipeline performs the following steps:
 The pipeline fails when Trivy reports HIGH or CRITICAL vulnerabilities
 under the configured scan policy.
 
+## Pipeline implementation details
+
+- Docker builds a versioned image tagged with the Jenkins build number and
+  also updates the local `ci` tag.
+- Pytest runs inside the versioned image built by that pipeline.
+- Both Trivy scans check HIGH and CRITICAL findings and use
+  `--ignore-unfixed`.
+- Kubernetes node readiness is checked before deployment.
+- The versioned image is loaded from the Docker daemon into the selected
+  Minikube profile and verified before Helm deployment.
+- Helm uses `--reuse-values` so existing release configuration is retained
+  while the pipeline updates the image repository, tag, and pull policy.
+- The health stage temporarily forwards local port `18081` to application
+  port `8000` and checks `/ready`. The port-forward process is stopped
+  when the stage finishes.
+- Concurrent pipeline builds are disabled, and Jenkins retains the latest
+  10 builds.
+
+The pipeline does not seed demo records, copy database contents between
+environments, or intentionally replace the existing PostgreSQL PVC.
+
 ## Agent requirements
 
 Configure a dedicated Linux Jenkins agent with this label:

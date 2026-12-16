@@ -1,62 +1,59 @@
 # Monitoring with Prometheus and Grafana
 
-MediFlow supports optional monitoring with Prometheus and Grafana.
-
-Prometheus collects application metrics from `/metrics`. Grafana displays them in the MediFlow overview dashboard.
+MediFlow supports Docker Compose monitoring for local development and Prometheus/Grafana monitoring on Kubernetes.
 
 ## 1. Docker Compose monitoring
 
-Create `.env` from `.env.example`, then configure unique values for `SECRET_KEY`, `POSTGRES_PASSWORD`, and `GRAFANA_PASSWORD`.
+The Compose monitoring profile runs Prometheus and Grafana locally.
 
-Start monitoring with: `docker compose --profile monitoring up --build -d`
-
-Open the following addresses:
-- MediFlow: http://127.0.0.1:8001
 - Prometheus: http://127.0.0.1:9090
 - Grafana: http://127.0.0.1:3000
 
-Grafana username is `admin`. Use the password configured in `.env` as `GRAFANA_PASSWORD`.
-Set a strong, unique password before starting monitoring; the Compose
-configuration has a local-only fallback password if the variable is unset.
-Prometheus and Grafana data are stored in the `prometheus_data` and
-`grafana_data` named volumes.
+Grafana uses the GRAFANA_PASSWORD value configured in the local environment.
 
-## 2. Kubernetes monitoring
+## 2. AWS EKS monitoring
 
-First deploy MediFlow using the instructions in [Kubernetes deployment](KUBERNETES.md).
+Kubernetes monitoring manifests are maintained in k8s/monitoring/. Do not apply the obsolete k8s/monitoring.yaml file.
 
-Create the dashboard ConfigMap with:
+Check monitoring resources:
 
-`minikube kubectl -- create configmap mediflow-dashboard --from-file=mediflow-overview.json=monitoring/grafana/dashboards/mediflow-overview.json -n mediflow --dry-run=client -o yaml | minikube kubectl -- apply -f -`
+```bash
+kubectl get pods -n monitoring
+kubectl get services -n monitoring
+```
 
-Apply monitoring resources with: `minikube kubectl -- apply -f k8s/monitoring.yaml`
+Open Prometheus in a local terminal:
 
-Check resources with: `minikube kubectl -- get pods,pvc -n mediflow`
+```bash
+kubectl port-forward -n monitoring svc/prometheus 9090:9090
+```
 
-The existing `mediflow-secrets` Kubernetes Secret must contain the
-`grafana-password` key. The Grafana username is `admin`. Grafana reads
-its password from this Secret; do not print or commit the value.
-Prometheus and Grafana data are stored in their respective 1 GiB PVCs.
+Open Grafana in a second terminal:
 
-Forward Prometheus port 9090 and Grafana port 3000 using separate terminals:
+```bash
+kubectl port-forward -n monitoring svc/grafana 3000:3000
+```
 
-- Prometheus: `minikube kubectl -- port-forward -n mediflow service/prometheus 9090:9090`
-- Grafana: `minikube kubectl -- port-forward -n mediflow service/grafana 3000:3000`
+Open http://localhost:9090 for Prometheus and http://localhost:3000 for Grafana.
 
-Open http://127.0.0.1:9090 and http://127.0.0.1:3000. Use the password stored in the Kubernetes Secret. Never print or commit secret values.
+Grafana uses the admin username. Its password is stored in the Kubernetes Secret grafana-admin in the monitoring namespace. Do not commit or print secret values.
 
 ## 3. Example Prometheus queries
 
-Try `mediflow_app_up`, `mediflow_patients_total`, `mediflow_doctors_total`, `mediflow_appointments_total`, and `mediflow_invoices_total` in Prometheus.
+Useful application metrics include:
 
-Prometheus scrapes the application `/metrics` endpoint every 15 seconds
-in both configurations.
+- mediflow_app_up
+- mediflow_patients_total
+- mediflow_doctors_total
+- mediflow_appointments_total
+- mediflow_invoices_total
 
-These metrics are aggregate counts. They do not expose patient names or
-payment details, and they are not request-rate or latency metrics.
+Prometheus scrapes application metrics every 15 seconds.
 
-## 4. Limitations
+## 4. Storage and limitations
 
-This monitoring setup is intended for a local Minikube learning environment. Production use requires appropriate authentication, TLS, network restrictions, alerting, resource sizing, and backup procedures.
+The current Kubernetes Prometheus and Grafana deployments use emptyDir storage. Monitoring history can be lost when their pods are recreated. Their configuration is maintained in Kubernetes manifests and ConfigMaps.
 
-Back up important monitoring data before removing its Kubernetes namespace or persistent storage.
+Application metrics contain aggregate operational counts, not patient names or clinical details.
+
+Production monitoring would require persistent storage, appropriate authentication, TLS, network restrictions, alerting, and backup procedures.

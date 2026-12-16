@@ -30,3 +30,17 @@ instance/
 # Logs and local artifacts
 *.log
 *.tar.gz
+
+# Terraform local state, plans, provider cache and credentials
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfplan
+terraform/terraform.tfvars
+terraform/kubectl
+
+# Local backups and pre-change snapshots
+/backups/
+*.pre-*
+*.backup
+*.stage1-backup

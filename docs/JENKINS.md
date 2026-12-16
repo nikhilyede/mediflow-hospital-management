@@ -2,136 +2,70 @@
 
 ## Pipeline stages
 
-The Jenkins pipeline performs the following steps:
+The Jenkinsfile deploys MediFlow to Amazon EKS.
 
-1. Checks out the repository.
-2. Builds a versioned Docker image.
-3. Runs the automated pytest suite inside that image.
-4. Scans the repository filesystem with Trivy.
-5. Scans the built Docker image with Trivy.
-6. Loads the image into the selected Minikube profile.
-7. Verifies the existing Kubernetes application secret.
-8. Deploys the image using Helm.
-9. Waits for rollout and checks the application readiness endpoint.
+1. Checks out source code from GitHub.
+2. Configures AWS credentials and EKS kubeconfig.
+3. Builds the Docker image.
+4. Runs the Pytest test suite.
+5. Scans source files with Trivy.
+6. Scans the Docker image with Trivy.
+7. Pushes the versioned image to Amazon ECR.
+8. Deploys the image to Amazon EKS using Helm.
+9. Verifies the Kubernetes rollout and application readiness.
 
-The pipeline fails when Trivy reports HIGH or CRITICAL vulnerabilities
-under the configured scan policy.
+The pipeline fails when Trivy reports HIGH or CRITICAL vulnerabilities.
 
-## Pipeline implementation details
+## Jenkins configuration
 
-- Docker builds a versioned image tagged with the Jenkins build number and
-  also updates the local `ci` tag.
-- Pytest runs inside the versioned image built by that pipeline.
-- Both Trivy scans check HIGH and CRITICAL findings and use
-  `--ignore-unfixed`.
-- Kubernetes node readiness is checked before deployment.
-- The versioned image is loaded from the Docker daemon into the selected
-  Minikube profile and verified before Helm deployment.
-- Helm uses `--reuse-values` so existing release configuration is retained
-  while the pipeline updates the image repository, tag, and pull policy.
-- The health stage temporarily forwards local port `18081` to application
-  port `8000` and checks `/ready`. The port-forward process is stopped
-  when the stage finishes.
-- Concurrent pipeline builds are disabled, and Jenkins retains the latest
-  10 builds.
+- Pipeline job: MediFlow-CI-CD.
+- Pipeline definition: Pipeline script from SCM.
+- Source repository: the MediFlow GitHub repository.
+- Branch: main.
+- Pipeline file: Jenkinsfile.
+- Agent: agent any, as configured in the Jenkinsfile.
 
-The pipeline does not seed demo records, copy database contents between
-environments, or intentionally replace the existing PostgreSQL PVC.
+## Required tools
 
-## Agent requirements
+The Jenkins agent requires Git, Docker, Python, AWS CLI, kubectl, Helm, Trivy, and curl.
 
-Configure a dedicated Linux Jenkins agent with this label:
+## AWS credentials
 
-`linux-docker-minikube`
+Configure these credentials securely in Jenkins Credentials:
 
-The agent needs:
+- aws-access-key-id
+- aws-secret-access-key
 
-- Git
-- Docker CLI and access to a Docker daemon
-- Trivy
-- Minikube
-- kubectl
-- Helm
-- curl
-- Python 3
+The pipeline uses these credentials to authenticate with AWS, access ECR, and connect to EKS. Never put credentials in the Jenkinsfile or repository.
 
-The agent must have permission to access its Docker daemon and selected
-Minikube profile. Do not use a shared, untrusted agent with unrestricted
-Docker socket access.
+## Deployment configuration
 
-## Machine-specific Jenkins environment
+- AWS region: us-east-1.
+- EKS cluster: mediflow-eks.
+- ECR repository: mediflow.
+- Kubernetes namespace: default.
+- Helm chart: helm/mediflow.
+- AWS values: helm/mediflow/values-aws.yaml.
+- Kubernetes Secret: mediflow-secrets.
 
-Do not put personal laptop paths in the Jenkinsfile.
+Jenkins deploys application updates to existing infrastructure. Terraform provisioning is a separate process and is not run by this pipeline.
 
-Configure these environment variables in Jenkins global properties or
-on the relevant Jenkins agent:
+## Verification
 
-- `KUBECONFIG`: path to that machine's Kubernetes kubeconfig.
-- `MINIKUBE_HOME`: path to that machine's Minikube home directory.
+After a successful build, verify the deployment with:
 
-For the current Lenovo/WSL setup, retain these values in Jenkins configuration:
-
-```text
-KUBECONFIG=/var/lib/jenkins/.kube/config
-MINIKUBE_HOME=/home/nikhil/.minikube
+```bash
+kubectl get pods -n default
+kubectl rollout status deployment/mediflow -n default
+kubectl get ingress mediflow -n default
 ```
 
-On another laptop, use that machine's actual paths. Do not copy another
-person's kubeconfig, client certificates, private keys, or cluster credentials.
+The pipeline also checks the application /ready endpoint after deployment.
 
-The Jenkinsfile currently selects the Minikube profile named `minikube`.
-If a different profile is used, update `MINIKUBE_PROFILE` in the Jenkinsfile
-or configure the pipeline for that profile.
+## Security notes
 
-The Jenkins agent must be able to read the kubeconfig and access the
-selected Minikube profile and its image cache. Configure permissions for
-the Jenkins service account on that machine; do not broadly open private
-directories to all users.
-
-## Kubernetes prerequisites
-
-Before the pipeline runs, the target cluster must already have:
-
-- A running Minikube cluster.
-- The `mediflow` namespace.
-- The Helm chart and required Kubernetes resources.
-- The existing `mediflow-secrets` Kubernetes Secret with keys:
-  `secret-key`, `postgres-password`, and `grafana-password`.
-- Persistent storage configured for PostgreSQL.
-
-The pipeline verifies the existing secret and does not print or replace
-its values. Create unique secrets locally on each machine. Never commit
-secret values to Git.
-
-The existing PostgreSQL PVC and data must be preserved during application
-deployments. Do not delete PVCs or run destructive volume cleanup commands.
-
-## Running on another laptop
-
-A developer who only needs the application can use Docker Compose; Jenkins,
-Minikube, Helm, and Trivy are not required.
-
-To reproduce the full CI/CD demonstration, install and configure the
-agent prerequisites, create that machine's Kubernetes secrets and cluster,
-configure the two environment variables above, and use the required
-Jenkins agent label.
-
-A successful pipeline on one laptop does not mean another laptop's
-cluster or database has been provisioned automatically.
-
-## Security note
-
-A Jenkins agent with access to `/var/run/docker.sock` can generally obtain
-host-level control. Use a dedicated local lab machine or isolated VM,
-restrict who can modify the Jenkinsfile, and protect Jenkins credentials
-and Kubernetes access.
-
-## Troubleshooting
-
-- Minikube status fails: verify `MINIKUBE_HOME`, `KUBECONFIG`, profile name,
-  and Jenkins service-account permissions.
-- Image load fails: verify Jenkins can access the selected Minikube image cache.
-- ImagePullBackOff: verify the loaded image tag matches the Helm deployment tag.
-- Secret validation fails: create the required secret keys in the target namespace.
-- Trivy fails: inspect the findings and update vulnerable packages or base images.
-  Do not disable scanning just to obtain a successful build.
+- Use dedicated Jenkins credentials and least-privilege AWS permissions.
+- Restrict access to the Jenkins controller and agents.
+- Docker daemon access provides significant privileges.
+- Review Trivy findings before releasing images.
+- Never commit secrets, kubeconfig files, or Terraform state.

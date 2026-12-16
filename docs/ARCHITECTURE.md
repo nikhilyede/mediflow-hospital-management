@@ -4,32 +4,42 @@
 
 - **Web layer:** Flask routes and Jinja templates handle login, patients, doctors, appointments, billing, and payments.
 - **Identity/security:** Flask-Login sessions, Werkzeug password hashing, Flask-WTF CSRF protection, and HTTP-only/SameSite cookies.
-- **Data layer:** Flask-SQLAlchemy models; SQLite for local development and PostgreSQL for container/Kubernetes deployments.
+- **Data layer:** Flask-SQLAlchemy models; SQLite for local development and PostgreSQL for container and cloud deployments.
 - **Runtime:** Gunicorn serves the WSGI app in containers. The container runs as an unprivileged `mediflow` user.
-- **Delivery:** Jenkins runs tests, builds the image, performs Trivy scans, and deploys with Helm to Minikube.
-- **Observability:** Prometheus scrapes `/metrics`; Grafana visualizes app health and aggregate counts.
+- **Containerization:** Docker packages the application; Docker Compose supports local multi-container deployment.
+- **CI/CD:** Jenkins runs tests, builds the image, performs Trivy filesystem and image scans, pushes the image to Amazon ECR, and deploys to Amazon EKS using Helm.
+- **Cloud infrastructure:** Terraform provisions the AWS infrastructure, including the EKS cluster, worker nodes, ECR repository, networking, and private Amazon RDS PostgreSQL database.
+- **Observability:** Prometheus scrapes `/metrics`; Grafana displays application availability and aggregate application counts.
 
-## Request/data flow
+## Request and data flow
 
 1. A user authenticates through `/login`.
 2. Flask-Login protects application pages.
 3. Routes validate input and use SQLAlchemy models.
 4. Invoice values are stored as integer paise. Payments reduce the computed outstanding balance; no floating-point arithmetic is used for accounting.
-5. Docker/Kubernetes inject database and secret configuration through environment variables.
-6. Liveness/readiness probes call `/live` and `/ready`; Prometheus scrapes `/metrics`.
+5. Docker and Kubernetes provide database and secret configuration through environment variables and Kubernetes Secrets.
+6. Liveness and readiness probes call `/live` and `/ready`; Prometheus scrapes `/metrics`.
+7. In AWS, application pods connect to the private RDS PostgreSQL database. The application is exposed through the Kubernetes Ingress and AWS Application Load Balancer.
 
-## Persistence and environment separation
+## Deployment environments
 
-MediFlow can run in three independent environments, each with its own database:
+MediFlow supports separate local and cloud deployment environments:
 
 - **Python local development:** SQLite at `instance/mediflow.db` by default.
 - **Docker Compose:** PostgreSQL 16, persisted in the Compose named volume `postgres_data`.
-- **Kubernetes / Minikube:** PostgreSQL 16, deployed as a StatefulSet with its own persistent volume claim (PVC). The raw manifest requests 2 GiB; the Helm chart uses its configured `postgres.storage` value.
+- **Local Kubernetes / Minikube:** PostgreSQL 16 deployed using the Helm chart as a StatefulSet with persistent storage.
+- **AWS EKS:** The application runs in EKS and uses Amazon RDS for PostgreSQL. The AWS Helm values disable the chart-managed PostgreSQL instance and configure the external RDS connection.
 
-The two PostgreSQL deployments are separate instances, not shared services or replicas. Data written in local SQLite, Compose PostgreSQL, or Kubernetes PostgreSQL is not automatically copied to either of the other environments. Cloning the repository copies application code only. Jenkins builds and deploys the application image to Kubernetes; it does not migrate or synchronize application records.
+These databases are independent instances. Data written in SQLite, Compose PostgreSQL, Minikube PostgreSQL, or AWS RDS is not automatically copied to another environment. Cloning the repository copies application code only. Jenkins builds and deploys the application image; it does not migrate or synchronize application records.
 
-Docker Compose uses a named PostgreSQL volume. Kubernetes uses a StatefulSet PVC for PostgreSQL. The Kubernetes monitoring manifest also provisions PVCs for Prometheus and Grafana. Deleting a pod does not delete its PVC. Do not delete volumes/PVCs casually. The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts. This command creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed; it preserves existing rows. It is not a general-purpose database migration framework and does not handle arbitrary schema changes. Back up the relevant database before upgrades or intentional data transfers.
+## Persistence and backups
+
+Docker Compose PostgreSQL uses a named Docker volume. Local Minikube PostgreSQL uses a persistent volume claim (PVC). AWS database persistence is managed by Amazon RDS and its backup configuration.
+
+The Kubernetes Prometheus and Grafana deployments currently use `emptyDir` storage. Their monitoring history can be lost when their pods are recreated. This is separate from application database persistence.
+
+The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts. This command creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed; it preserves existing rows. It is not a general-purpose database migration framework and does not handle arbitrary schema changes. Back up the relevant database before upgrades or intentional data transfers.
 
 ## Trust boundaries
 
-The browser is untrusted. Form values must be validated server-side. The metrics endpoint is intended for internal monitoring only. PostgreSQL is not published on a host port or public service. Secrets must be injected at runtime, not committed.
+The browser is untrusted. Form values must be validated server-side. The metrics endpoint is intended for internal monitoring. PostgreSQL is not published as a public application service; the AWS RDS database is deployed in private subnets. Secrets must be injected at runtime and must never be committed to the repository.

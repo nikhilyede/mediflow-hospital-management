@@ -1,0 +1,5 @@
+aws_region = "us-east-1"
+project_name = "mediflow"
+cluster_name = "mediflow-eks"
+node_instance_type = "c7i-flex.large"
+cluster_endpoint_public_access_cidrs = ["YOUR_PUBLIC_IP/32"]

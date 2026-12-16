@@ -1,4 +1,7 @@
-# Kubernetes with Minikube
+# Local Kubernetes Deployment with Minikube
+
+
+> **Scope:** This guide covers local Kubernetes learning and testing with Minikube. The cloud deployment uses Amazon EKS and Amazon RDS. See [AWS EKS Deployment](AWS_EKS_DEPLOYMENT.md) for the AWS setup.
 
 Kubernetes uses its own PostgreSQL StatefulSet and persistent volume claim.
 Its database is independent of Docker Compose PostgreSQL and local SQLite;
@@ -59,20 +62,19 @@ minikube kubectl -- -n mediflow rollout status deployment/mediflow
 minikube kubectl -- -n mediflow port-forward service/mediflow 8000:8000
 ```
 
-## Monitoring manifests
-
 ```bash
-minikube kubectl -- apply -f k8s/monitoring.yaml
-minikube kubectl -- -n mediflow port-forward service/prometheus 9090:9090
+minikube kubectl -- apply -f k8s/monitoring/
+minikube kubectl -- -n monitoring get pods,svc
+minikube kubectl -- -n monitoring port-forward service/prometheus 9090:9090
 ```
 
-The monitoring manifest expects the `grafana-password` key in `mediflow-secrets`; create the secret with the command above before applying monitoring. Grafana is available with a local port-forward:
+Open Prometheus at http://127.0.0.1:9090. Run the following in a separate terminal for Grafana:
 
 ```bash
-minikube kubectl -- -n mediflow port-forward service/grafana 3000:3000
+minikube kubectl -- -n monitoring port-forward service/grafana 3000:3000
 ```
 
-Grafana and Prometheus are provided as learning deployments. Both use persistent volume claims in the supplied monitoring manifest. Set a unique Grafana admin password before exposing it beyond localhost.
+Open Grafana at http://127.0.0.1:3000. Its admin password is stored in the `grafana-admin` Secret under the `admin-password` key. The monitoring deployments use `emptyDir` storage, so monitoring history can be lost when pods are recreated.
 
 ## Operations and cleanup
 

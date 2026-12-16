@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard
+  namespace: monitoring
+data:
+  mediflow-dashboard.json: |
+    {
+      "id": null,
+      "uid": "mediflow-overview",
+      "title": "MediFlow Application Monitoring",
+      "tags": ["mediflow", "monitoring"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Application Availability",
+          "type": "stat",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "mediflow_app_up", "refId": "A"}],
+          "gridPos": {"h": 6, "w": 6, "x": 0, "y": 0},
+          "fieldConfig": {
+            "defaults": {
+              "min": 0,
+              "max": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "red", "value": 0},
+                  {"color": "green", "value": 1}
+                ]
+              },
+              "mappings": [
+                {"type": "value", "options": {
+                  "0": {"text": "DOWN"},
+                  "1": {"text": "UP"}
+                }}
+              ]
+            },
+            "overrides": []
+          },
+          "options": {"colorMode": "background", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+        },
+        {
+          "id": 2,
+          "title": "Total Patients",
+          "type": "stat",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "mediflow_patients_total", "refId": "A"}],
+          "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0},
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+        },
+        {
+          "id": 3,
+          "title": "Total Doctors",
+          "type": "stat",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "mediflow_doctors_total", "refId": "A"}],
+          "gridPos": {"h": 6, "w": 6, "x": 12, "y": 0},
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+        },
+        {
+          "id": 4,
+          "title": "Total Appointments",
+          "type": "stat",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "mediflow_appointments_total", "refId": "A"}],
+          "gridPos": {"h": 6, "w": 6, "x": 0, "y": 6},
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+        },
+        {
+          "id": 5,
+          "title": "Total Invoices",
+          "type": "stat",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "mediflow_invoices_total", "refId": "A"}],
+          "gridPos": {"h": 6, "w": 6, "x": 6, "y": 6},
+          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+        }
+      ]
+    }

@@ -22,31 +22,17 @@ If you want to keep using records already entered in one environment, continue u
 
 ## Architecture
 
-MediFlow uses Flask and SQLAlchemy across all setups. Each deployment connects to its own SQLite or PostgreSQL database. Jenkins automates testing and Kubernetes deployment.
+### AWS application flow
 
-```mermaid
-flowchart TB
-    U[Users / Browser] --> APP[Flask Application]
-    APP --> AUTH[Authentication and RBAC]
-    APP --> DATA[SQLAlchemy Data Layer]
-    DATA --> SQLITE[(Local development<br/>SQLite)]
-    DATA --> COMPOSE[(Docker Compose<br/>PostgreSQL 16)]
-    DATA --> K8SDB[(Kubernetes / Minikube<br/>PostgreSQL 16)]
-    NOTE[Three independent environments<br/>No automatic data synchronization]
-    NOTE -.-> SQLITE
-    NOTE -.-> COMPOSE
-    NOTE -.-> K8SDB
-    G[GitHub] --> J[Jenkins Pipeline]
-    J --> T[Pytest]
-    T --> D[Docker Image Build]
-    D --> V[Trivy Security Scans]
-    V --> H[Helm Deployment]
-    H --> K[Minikube Kubernetes]
-    K --> APP
-    APP --> M["/metrics"]
-    M --> P[Prometheus]
-    P --> GF[Grafana Dashboard]
+```text
+Users -> AWS Application Load Balancer -> Amazon EKS -> MediFlow Flask Application -> Amazon RDS PostgreSQL
+
+CI/CD: GitHub -> Jenkins -> Pytest -> Trivy -> Docker Build -> Amazon ECR -> Helm -> EKS
+
+Monitoring: MediFlow /metrics -> Prometheus -> Grafana
 ```
+
+Terraform provisions the AWS infrastructure. Jenkins builds, tests, scans, publishes, and deploys the application. Prometheus and Grafana provide application monitoring.
 
 ## 1. What can MediFlow do?
 
@@ -284,73 +270,77 @@ python -m pytest -q
 
 The tests use a temporary SQLite database and do not reset your normal local development database.
 
-## 10. Kubernetes and Helm deployment
+## 10. AWS EKS deployment
 
-MediFlow can also run on a local Kubernetes cluster using Minikube.
+MediFlow is deployed to Amazon EKS using Terraform, Amazon ECR, Helm, and Amazon RDS PostgreSQL.
 
-You need Docker, Minikube, kubectl, and Helm.
-
-The deployment process includes:
-
-1. Starting Minikube.
-2. Creating the Kubernetes namespace and required Secret.
-3. Building and loading the application image.
-4. Deploying PostgreSQL.
-5. Deploying MediFlow.
-6. Checking application readiness.
-
-Follow the complete instructions in [Kubernetes Deployment Guide](docs/KUBERNETES.md).
-
-If you use WSL without a standalone `kubectl` command, Minikube provides one:
+### Connect to the AWS cluster
 
 ```bash
-minikube kubectl -- get pods -n mediflow
+aws sts get-caller-identity
+aws eks update-kubeconfig --region us-east-1 --name mediflow-eks
+kubectl get nodes
+kubectl get pods -n default
 ```
 
-Raw Kubernetes manifests and Helm are alternative deployment methods. Follow one method at a time as explained in the deployment guide.
+If the connection times out, check your current public IP and the EKS cluster API allowlist. Your ISP public IP can change. Allow only your current IP with a `/32` CIDR; never open the cluster API to `0.0.0.0/0`.
+
+### Check the application
+
+```bash
+kubectl get deployment,service,ingress -n default
+kubectl get pods -n default
+kubectl get secret mediflow-secrets -n default
+helm list -n default
+```
+
+The AWS Helm configuration is in `helm/mediflow/values-aws.yaml`. It uses Amazon RDS for PostgreSQL and the existing Kubernetes Secret `mediflow-secrets` for sensitive configuration.
+
+For deployment instructions and infrastructure details, see [AWS EKS Deployment](docs/AWS_EKS_DEPLOYMENT.md). The local Minikube guide is available in [Kubernetes Deployment](docs/KUBERNETES.md).
 
 ## 11. Jenkins CI/CD and Trivy
 
-The Jenkins pipeline automates:
+Jenkins automates the application delivery pipeline. The pipeline is defined in the repository `Jenkinsfile` and uses the configured AWS credentials stored in Jenkins Credentials.
 
-1. Source code checkout.
-2. Docker image build.
-3. Automated tests.
-4. Trivy filesystem scan.
-5. Trivy Docker image scan.
-6. Image loading into Minikube.
-7. Helm deployment.
-8. Kubernetes rollout and readiness checks.
+Pipeline stages:
 
-Jenkins requires a configured agent with Docker, Trivy, Minikube, kubectl, Helm, and access to the target cluster. The Kubernetes namespace and required Secret must already exist.
+1. Check out the source code from GitHub.
+2. Configure AWS access and connect to the EKS cluster.
+3. Build the Docker image.
+4. Run the Pytest test suite.
+5. Scan the filesystem and image with Trivy for HIGH and CRITICAL vulnerabilities.
+6. Push the versioned image to Amazon ECR.
+7. Deploy the image to Amazon EKS using Helm.
+8. Verify the rollout and application readiness endpoint.
 
-See [Jenkins CI/CD Guide](docs/JENKINS.md).
+Jenkins deploys application updates to existing infrastructure. Terraform is managed separately and is not run by the application pipeline. See [Jenkins CI/CD Guide](docs/JENKINS.md).
 
 ## 12. Prometheus and Grafana monitoring
 
-MediFlow provides application metrics that can be collected by Prometheus and displayed in Grafana.
+The Kubernetes monitoring manifests are in `k8s/monitoring/`. Prometheus scrapes the MediFlow `/metrics` endpoint, and Grafana displays the application overview dashboard.
 
-To start monitoring with Docker Compose, first configure `GRAFANA_PASSWORD` in `.env`, then run:
+Check monitoring resources:
 
 ```bash
-docker compose --profile monitoring up --build -d
+kubectl get pods -n monitoring
+kubectl get services -n monitoring
 ```
 
-Open these services:
+Open Prometheus locally:
 
-| Service | Address |
-|---|---|
-| MediFlow | http://127.0.0.1:8001 |
-| Prometheus | http://127.0.0.1:9090 |
-| Grafana | http://127.0.0.1:3000 |
+```bash
+kubectl port-forward -n monitoring svc/prometheus 9090:9090
+```
 
-Grafana username: `admin`
+Open Grafana in a second terminal:
 
-Grafana password: the value configured in `.env`.
+```bash
+kubectl port-forward -n monitoring svc/grafana 3000:3000
+```
 
-See [Monitoring Guide](docs/MONITORING.md) for Docker and Kubernetes instructions.
+Visit `http://localhost:9090` for Prometheus or `http://localhost:3000` for Grafana. Grafana credentials are stored in the Kubernetes Secret `grafana-admin`; do not commit passwords to Git.
 
-The application metrics contain aggregate counts and health information, not patient names or payment details.
+The current Prometheus and Grafana deployments use temporary `emptyDir` storage. Their stored monitoring history can be lost if their pods are recreated. Application metrics are aggregate operational counts, not patient-level records. See [Monitoring Guide](docs/MONITORING.md).
 
 ## 13. Health endpoints
 
@@ -412,9 +402,11 @@ Do not delete database volumes as a first troubleshooting step. Back up importan
 Detailed technical guides:
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [AWS EKS Deployment](docs/AWS_EKS_DEPLOYMENT.md)
+- [AWS Cleanup and Cost Control](docs/AWS_CLEANUP.md)
 - [Local Setup](docs/LOCAL_SETUP.md)
 - [Docker Deployment](docs/DOCKER.md)
-- [Kubernetes and Helm](docs/KUBERNETES.md)
+- [Local Kubernetes (Minikube)](docs/KUBERNETES.md)
 - [Jenkins CI/CD](docs/JENKINS.md)
 - [Monitoring](docs/MONITORING.md)
 - [Access Control](docs/ACCESS_CONTROL.md)
@@ -424,9 +416,7 @@ Detailed technical guides:
 
 ## Project screenshots
 
-The screenshots below demonstrate MediFlow's application features, Jenkins CI/CD pipeline, Kubernetes deployment, and Grafana monitoring.
-
-All records displayed in these screenshots use fictional demo data created for portfolio demonstration. No real patient or staff records are included.
+These screenshots demonstrate the application, AWS EKS deployment, Jenkins pipeline, and Grafana monitoring. All displayed records use fictional demo data.
 
 | Area | Screenshot |
 |---|---|
@@ -439,9 +429,10 @@ All records displayed in these screenshots use fictional demo data created for p
 | Invoice creation | ![Invoice creation](docs/screenshots/07-billing-create-invoice.png) |
 | Invoice register and payments | ![Invoice register and payments](docs/screenshots/08-billing-invoice-register-and-payments.png) |
 | Service price catalogue | ![Service price catalogue](docs/screenshots/09-service-price-catalogue.png) |
-| Jenkins CI/CD | ![Jenkins CI/CD pipeline](docs/screenshots/10-jenkins-cicd-pipeline.png) |
-| Kubernetes and Minikube | ![Kubernetes Minikube resources](docs/screenshots/11-kubernetes-minikube-resources.png) |
-| Grafana monitoring | ![Grafana monitoring dashboard](docs/screenshots/12-grafana-monitoring-dashboard.png) |
+| Service catalogue list | ![Service catalogue list](docs/screenshots/10-service-price-catalogue-list.png) |
+| Jenkins CI/CD | ![Jenkins pipeline](docs/screenshots/11-jenkins-cicd-pipeline.png) |
+| AWS EKS deployment | ![EKS deployment](docs/screenshots/12-eks-deployment.png) |
+| Grafana monitoring | ![Grafana dashboard](docs/screenshots/13-grafana-monitoring-dashboard.png) |
 
 ## 16. Current limitations
 

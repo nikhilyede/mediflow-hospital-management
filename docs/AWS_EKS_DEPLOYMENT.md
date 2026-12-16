@@ -70,6 +70,16 @@ helm upgrade --install mediflow ./helm/mediflow --namespace default -f helm/medi
 kubectl rollout status deployment/mediflow -n default --timeout=180s
 ```
 
+## Create the initial administrator
+
+MediFlow does not automatically create an administrator account. There are no default login credentials. After deploying the application and configuring its database, create the initial administrator interactively:
+
+```bash
+kubectl exec -it -n default deploy/mediflow -- flask --app run.py create-admin
+```
+
+Enter an administrator username and a password of at least 12 characters when prompted, then confirm the password. The application stores a password hash, not the plaintext password. Create the account separately for each environment database and keep the credentials in a secure password manager.
+
 ## Verify readiness
 
 ```bash

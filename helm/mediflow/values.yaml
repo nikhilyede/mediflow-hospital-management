@@ -25,3 +25,6 @@ database:
   port: 5432
   name: mediflow
   user: mediflow
+
+ingress:
+  enabled: false

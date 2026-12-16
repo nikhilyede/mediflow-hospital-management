@@ -157,20 +157,32 @@ The key DevOps components demonstrated in this project:
 
 [![Grafana dashboard](docs/screenshots/13-grafana-monitoring-dashboard.png)](docs/screenshots/13-grafana-monitoring-dashboard.png)
 
+## Initial administrator account
+
+MediFlow does not create a default administrator account or ship with a default username or password. Create the administrator after deploying the application. The command prompts you to enter a username and password, then confirm the password. Passwords must contain at least 12 characters and are stored as secure password hashes.
+
+For AWS EKS, run:
+
+```bash
+kubectl exec -it -n default deploy/mediflow -- flask --app run.py create-admin
+```
+
+Create an administrator separately for each environment because each environment uses its own database. The password cannot be retrieved from the database later; keep it in a secure password manager. See the Docker, local setup, and Kubernetes guides for the corresponding commands in those environments.
+
 ## Application screenshots
 
 | Application feature | Screenshot |
 |---|---|
-| Login | [View screenshot](docs/screenshots/01-login-page.png) |
-| Dashboard | [View screenshot](docs/screenshots/02-dashboard.png) |
-| Patient management | [View screenshot](docs/screenshots/03-patient-registration.png) |
-| Doctor management | [View screenshot](docs/screenshots/04-doctors-management.png) |
-| Appointment scheduling | [View screenshot](docs/screenshots/05-appointment-scheduling.png) |
-| Staff accounts | [View screenshot](docs/screenshots/06-staff-accounts.png) |
-| Billing and invoices | [View screenshot](docs/screenshots/07-billing-create-invoice.png) |
-| Invoice register and payments | [View screenshot](docs/screenshots/08-billing-invoice-register-and-payments.png) |
-| Service catalogue | [View screenshot](docs/screenshots/09-service-price-catalogue.png) |
-| Service catalogue list | [View screenshot](docs/screenshots/10-service-price-catalogue-list.png) |
+| Login | ![Application screenshot](docs/screenshots/01-login-page.png) |
+| Dashboard | ![Application screenshot](docs/screenshots/02-dashboard.png) |
+| Patient management | ![Application screenshot](docs/screenshots/03-patient-registration.png) |
+| Doctor management | ![Application screenshot](docs/screenshots/04-doctors-management.png) |
+| Appointment scheduling | ![Application screenshot](docs/screenshots/05-appointment-scheduling.png) |
+| Staff accounts | ![Application screenshot](docs/screenshots/06-staff-accounts.png) |
+| Billing and invoices | ![Application screenshot](docs/screenshots/07-billing-create-invoice.png) |
+| Invoice register and payments | ![Application screenshot](docs/screenshots/08-billing-invoice-register-and-payments.png) |
+| Service catalogue | ![Application screenshot](docs/screenshots/09-service-price-catalogue.png) |
+| Service catalogue list | ![Application screenshot](docs/screenshots/10-service-price-catalogue-list.png) |
 
 ## Deployment documentation
 

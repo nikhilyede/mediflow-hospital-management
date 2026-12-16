@@ -27,7 +27,7 @@ The pipeline fails when Trivy reports HIGH or CRITICAL vulnerabilities.
 
 ## Required tools
 
-The Jenkins agent requires Git, Docker, Python, AWS CLI, kubectl, Helm, Trivy, and curl.
+The Jenkins agent requires Git, Docker, AWS CLI, kubectl, Helm, Trivy, and curl.
 
 ## AWS credentials
 

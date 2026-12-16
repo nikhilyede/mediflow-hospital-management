@@ -37,9 +37,10 @@ Review infrastructure changes before applying:
 terraform init
 terraform validate
 terraform plan
+cd ..
 ```
 
-Only run `terraform apply` after reviewing the plan and AWS costs.
+If the plan is approved, run `terraform -chdir=terraform apply` from the repository root. Review the AWS costs before confirming.
 
 ## Connect to EKS
 
@@ -50,6 +51,22 @@ kubectl get pods -n default
 ```
 
 If the connection times out, check whether your public IP changed and update the EKS API allowlist.
+
+## Install AWS Load Balancer Controller
+
+Terraform creates the IAM policy, OIDC provider, and controller IAM role. Install the controller after connecting to EKS and before deploying MediFlow.
+
+```bash
+helm repo add eks https://aws.github.io/eks-charts
+helm repo update eks
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+kubectl create serviceaccount aws-load-balancer-controller -n kube-system --dry-run=client -o yaml | kubectl apply -f -
+kubectl annotate serviceaccount aws-load-balancer-controller -n kube-system eks.amazonaws.com/role-arn=arn:aws:iam::${ACCOUNT_ID}:role/AmazonEKSLoadBalancerControllerRole --overwrite
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller -n kube-system --version 3.6.3 --set clusterName=mediflow-eks --set serviceAccount.create=false --set serviceAccount.name=aws-load-balancer-controller --set region=us-east-1 --set vpcId=$(terraform -chdir=terraform output -raw vpc_id)
+kubectl rollout status deployment/aws-load-balancer-controller -n kube-system --timeout=180s
+```
+
+Run these commands only after Terraform has created the cluster and EKS kubeconfig is configured. The initial Helm installation installs the controller CRDs.
 
 ## Verify application resources
 

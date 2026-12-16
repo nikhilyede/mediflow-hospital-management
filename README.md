@@ -199,6 +199,7 @@ Create an administrator separately for each environment because each environment
 - [Architecture](docs/ARCHITECTURE.md)
 
 - [Security](docs/SECURITY.md)
+- [Access control](docs/ACCESS_CONTROL.md)
 
 - [Backup and restore](docs/BACKUP_RESTORE.md)
 

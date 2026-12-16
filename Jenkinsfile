@@ -52,7 +52,7 @@ pipeline {
         stage('Build Docker image') {
             steps {
                 sh '''
-                    docker build --pull \
+                    docker build --pull --no-cache \
                       -t ${IMAGE_NAME}:${BUILD_NUMBER} .
                 '''
             }

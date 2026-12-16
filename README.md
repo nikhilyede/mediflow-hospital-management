@@ -10,7 +10,10 @@ The primary deployment uses **Kubernetes on AWS EKS**, with Jenkins CI/CD, Terra
 
 - [📸 Project screenshots](#devops-implementation-screenshots)
 - [CI/CD pipeline](#cicd-pipeline)
+- [Terraform infrastructure](#infrastructure-provisioning-with-terraform)
+- [Local Docker deployment](#run-locally-with-docker-compose)
 - [Kubernetes deployment on EKS](#kubernetes-deployment-on-eks)
+- [AWS cleanup](docs/AWS_CLEANUP.md)
 - [Monitoring with Grafana](#monitoring-and-observability)
 - [Application features](#application-features)
 - [Deployment documentation](#deployment-documentation)
@@ -35,19 +38,31 @@ The primary deployment uses **Kubernetes on AWS EKS**, with Jenkins CI/CD, Terra
 
 ## DevOps architecture
 
+MediFlow demonstrates an end-to-end application delivery and infrastructure workflow.
 
+```mermaid
+flowchart TD
+    A[GitHub Repository] --> B[Jenkins CI/CD]
+    B --> C[Pytest]
+    C --> D[Trivy Security Scans]
+    D --> E[Docker Image Build]
+    E --> F[Amazon ECR]
+    F --> G[Helm Deployment]
+    G --> H[AWS EKS]
+    H --> I[AWS Load Balancer Controller]
+    I --> J[Application Load Balancer]
+    J --> K[MediFlow Flask Application]
+    K --> L[Amazon RDS PostgreSQL]
+    K --> M[Prometheus]
+    M --> N[Grafana]
 
-The project demonstrates the complete application delivery lifecycle, from source code to a monitored Kubernetes deployment.
+    T[Terraform] --> O[AWS Infrastructure]
+    O --> H
+    O --> F
+    O --> L
+```
 
-
-
-**GitHub → Jenkins → Pytest → Trivy → Docker → Amazon ECR → Helm → AWS EKS**
-
-
-
-The deployed application connects to Amazon RDS PostgreSQL. Prometheus collects application metrics and Grafana provides monitoring dashboards.
-
-
+Terraform provisions the AWS infrastructure, while Jenkins automates application testing, security scanning, image publishing, and Kubernetes deployment.
 
 ## CI/CD pipeline
 
@@ -103,6 +118,24 @@ See the [AWS EKS deployment guide](docs/AWS_EKS_DEPLOYMENT.md).
 
 
 
+## Infrastructure provisioning with Terraform
+
+Terraform manages the AWS infrastructure required by MediFlow.
+
+The infrastructure includes:
+
+- Amazon VPC with public application subnets and private database subnets.
+- Amazon EKS cluster: `mediflow-eks`.
+- EKS worker node group: `mediflow-workers`.
+- Amazon ECR container image repository.
+- Private Amazon RDS PostgreSQL database.
+- EKS cluster and worker node IAM roles.
+- OIDC provider and IRSA permissions for the AWS Load Balancer Controller.
+
+Infrastructure configuration is maintained in the `terraform/` directory.
+
+See the [AWS EKS deployment guide](docs/AWS_EKS_DEPLOYMENT.md) for initialization, planning, provisioning and deployment instructions.
+
 ## Monitoring and observability
 
 
@@ -156,6 +189,48 @@ The key DevOps components demonstrated in this project:
 ### Prometheus and Grafana monitoring
 
 [![Grafana dashboard](docs/screenshots/13-grafana-monitoring-dashboard.png)](docs/screenshots/13-grafana-monitoring-dashboard.png)
+
+## Run locally with Docker Compose
+
+Docker Compose provides a straightforward way to build and run MediFlow locally with PostgreSQL.
+
+**Prerequisites:** Docker Engine and the Docker Compose plugin.
+
+```bash
+git clone https://github.com/nikhilyede/mediflow-hospital-management.git
+cd mediflow-hospital-management
+
+cp .env.example .env
+```
+
+Configure unique application and database secrets in `.env`, then start the application:
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Open the application at:
+
+http://127.0.0.1:8001
+
+Create the initial administrator account:
+
+```bash
+docker compose exec app flask --app run.py create-admin
+```
+
+Useful commands:
+
+```bash
+docker compose logs -f app
+docker compose restart app
+docker compose down
+```
+
+Docker Compose preserves database data in its named volume when using `docker compose down`. Avoid `docker compose down -v` unless you intentionally want to delete that data.
+
+See the [Docker deployment guide](docs/DOCKER.md) for complete instructions.
 
 ## Initial administrator account
 

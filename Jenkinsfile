@@ -1,5 +1,5 @@
 pipeline {
-    agent { label 'linux-docker-minikube' }
+    agent any
 
     options {
         timestamps()
@@ -8,9 +8,15 @@ pipeline {
     }
 
     environment {
-        IMAGE_NAME = 'mediflow'
-        K8S_NAMESPACE = 'mediflow'
-        MINIKUBE_PROFILE = 'minikube'
+        AWS_DEFAULT_REGION = 'us-east-1'
+        AWS_REGION = 'us-east-1'
+        AWS_ACCOUNT_ID = '441627938502'
+        ECR_REPOSITORY = 'mediflow'
+        ECR_REGISTRY = '441627938502.dkr.ecr.us-east-1.amazonaws.com'
+        IMAGE_NAME = '441627938502.dkr.ecr.us-east-1.amazonaws.com/mediflow'
+        EKS_CLUSTER = 'mediflow-eks'
+        K8S_NAMESPACE = 'default'
+        KUBECONFIG = "${WORKSPACE}/.kube/config"
     }
 
     stages {
@@ -20,12 +26,34 @@ pipeline {
             }
         }
 
+        stage('Configure AWS and EKS') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+                ]) {
+                    sh '''
+                        set -eu
+                        mkdir -p "$(dirname "$KUBECONFIG")"
+                        chmod 700 "$(dirname "$KUBECONFIG")"
+
+                        aws sts get-caller-identity
+                        aws eks update-kubeconfig \
+                          --region "$AWS_DEFAULT_REGION" \
+                          --name "$EKS_CLUSTER" \
+                          --kubeconfig "$KUBECONFIG"
+
+                        kubectl get pods -n "$K8S_NAMESPACE"
+                    '''
+                }
+            }
+        }
+
         stage('Build Docker image') {
             steps {
                 sh '''
                     docker build --pull \
-                      -t ${IMAGE_NAME}:${BUILD_NUMBER} \
-                      -t ${IMAGE_NAME}:ci .
+                      -t ${IMAGE_NAME}:${BUILD_NUMBER} .
                 '''
             }
         }
@@ -64,72 +92,66 @@ pipeline {
             }
         }
 
-        stage('Deploy to Minikube') {
+        stage('Push image to Amazon ECR') {
             steps {
-                sh '''
-                    set -eu
+                withCredentials([
+                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+                ]) {
+                    sh '''
+                        set -eu
 
-                    : "${KUBECONFIG:?Configure KUBECONFIG in Jenkins for this agent}"
-                    : "${MINIKUBE_HOME:?Configure MINIKUBE_HOME in Jenkins for this agent}"
+                        aws ecr get-login-password --region "$AWS_DEFAULT_REGION" \
+                          | docker login \
+                              --username AWS \
+                              --password-stdin "$ECR_REGISTRY"
 
-                    echo "Checking Kubernetes API connectivity..."
-                    kubectl get nodes
+                        docker push "${IMAGE_NAME}:${BUILD_NUMBER}"
+                    '''
+                }
+            }
+        }
 
-                    echo "Waiting for Kubernetes node readiness..."
-                    kubectl wait --for=condition=Ready node --all                       --timeout=120s
+        stage('Deploy to Amazon EKS') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+                ]) {
+                    sh '''
+                        set -eu
 
-                    echo "Kubernetes cluster is ready."
+                        kubectl get secret mediflow-secrets \
+                          -n "$K8S_NAMESPACE"
 
-                    echo "Checking existing Kubernetes secret..."
-                    kubectl get secret mediflow-secrets \
-                      -n ${K8S_NAMESPACE} \
-                      -o json | python3 -c '
-import json, sys
-keys = set(json.load(sys.stdin).get("data", {}))
-required = {"secret-key", "postgres-password", "grafana-password"}
-missing = required - keys
-if missing:
-    print("Missing required secret keys:", ", ".join(sorted(missing)))
-    sys.exit(1)
-print("Existing application secrets verified; no changes made.")
-'
+                        helm upgrade --install mediflow ./helm/mediflow \
+                          --namespace "$K8S_NAMESPACE" \
+                          -f ./helm/mediflow/values-aws.yaml \
+                          --set image.repository="$IMAGE_NAME" \
+                          --set image.tag="$BUILD_NUMBER" \
+                          --set image.pullPolicy=IfNotPresent \
+                          --wait \
+                          --timeout 5m
 
-                    echo "Loading versioned image from the Docker daemon..."
-                    minikube -p "${MINIKUBE_PROFILE}" image load \
-                      --overwrite=true \
-                      "${IMAGE_NAME}:${BUILD_NUMBER}"
-
-                    echo "Verifying image exists in Minikube..."
-                    minikube -p "${MINIKUBE_PROFILE}" image ls --format=short \
-                      | grep -Fx "docker.io/library/${IMAGE_NAME}:${BUILD_NUMBER}"
-
-                    echo "Image successfully verified in Minikube."
-
-                    echo "Deploying with Helm..."
-                    helm upgrade --install mediflow ./helm/mediflow \
-                      --namespace ${K8S_NAMESPACE} \
-                      --reuse-values \
-                      --set image.repository=${IMAGE_NAME} \
-                      --set image.tag=${BUILD_NUMBER} \
-                      --set image.pullPolicy=IfNotPresent \
-                      --wait \
-                      --timeout 5m
-
-                    echo "Waiting for application rollout..."
-                    kubectl rollout status deployment/mediflow \
-                      -n ${K8S_NAMESPACE} \
-                      --timeout=180s
-                '''
+                        kubectl rollout status deployment/mediflow \
+                          -n "$K8S_NAMESPACE" \
+                          --timeout=180s
+                    '''
+                }
             }
         }
 
         stage('Health verification') {
             steps {
-                sh '''
+                withCredentials([
+                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
+                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
+                ]) {
+                    sh '''
                     set -eu
 
                     kubectl port-forward \
-                      -n ${K8S_NAMESPACE} \
+                      -n "$K8S_NAMESPACE" \
                       deployment/mediflow 18081:8000 \
                       >/tmp/mediflow-ci-port-forward.log 2>&1 &
 
@@ -139,7 +161,7 @@ print("Existing application secrets verified; no changes made.")
                     for attempt in $(seq 1 30); do
                         if curl -fsS http://127.0.0.1:18081/ready; then
                             echo
-                            echo "MediFlow health verification successful."
+                            echo "MediFlow EKS health verification successful."
                             exit 0
                         fi
                         sleep 2
@@ -148,14 +170,15 @@ print("Existing application secrets verified; no changes made.")
                     cat /tmp/mediflow-ci-port-forward.log
                     echo "Health verification failed."
                     exit 1
-                '''
+                    '''
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'MediFlow CI/CD pipeline completed successfully.'
+            echo 'MediFlow AWS EKS CI/CD pipeline completed successfully.'
         }
         failure {
             echo 'Pipeline failed. Review the failed stage before retrying.'

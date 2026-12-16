@@ -18,3 +18,10 @@ resources:
   limits:
     cpu: 500m
     memory: 512Mi
+
+
+database:
+  host: ""
+  port: 5432
+  name: mediflow
+  user: mediflow

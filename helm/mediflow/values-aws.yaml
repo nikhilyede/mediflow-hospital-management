@@ -1,0 +1,27 @@
+# AWS EKS deployment: use Amazon RDS instead of in-cluster PostgreSQL.
+replicaCount: 1
+
+image:
+  repository: 441627938502.dkr.ecr.us-east-1.amazonaws.com/mediflow
+  tag: v2.1.1
+  pullPolicy: IfNotPresent
+
+postgres:
+  enabled: false
+
+database:
+  host: mediflow-postgres.c8ps8ss2i09x.us-east-1.rds.amazonaws.com
+  port: 5432
+  name: mediflow
+  user: mediflowadmin
+
+service:
+  type: ClusterIP
+  port: 8000
+
+secrets:
+  existingSecret: mediflow-secrets
+
+# Public AWS Application Load Balancer
+ingress:
+  enabled: true

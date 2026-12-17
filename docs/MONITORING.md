@@ -15,6 +15,17 @@ Grafana uses the GRAFANA_PASSWORD value configured in the local environment.
 
 Kubernetes monitoring manifests are maintained in k8s/monitoring/. Do not apply the obsolete k8s/monitoring.yaml file.
 
+Before deploying, create the monitoring namespace and Grafana Secret.
+
+```bash
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+read -rsp "Enter Grafana admin password: " GRAFANA_ADMIN_PASSWORD
+echo
+kubectl create secret generic grafana-admin -n monitoring --from-literal=admin-password="$GRAFANA_ADMIN_PASSWORD"
+unset GRAFANA_ADMIN_PASSWORD
+kubectl apply -f k8s/monitoring/
+```
+
 Check monitoring resources:
 
 ```bash

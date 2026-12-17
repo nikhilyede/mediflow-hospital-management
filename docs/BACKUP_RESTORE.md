@@ -143,14 +143,14 @@ you no longer need it:
 ## 3. Kubernetes PostgreSQL backup
 
 The documented Kubernetes deployment uses the PostgreSQL StatefulSet
-pod `mediflow-postgres-0` in namespace `mediflow`.
+pod `postgres-0` in namespace `mediflow`.
 
     mkdir -p "$HOME/mediflow-backups"
     chmod 700 "$HOME/mediflow-backups"
 
     BACKUP_FILE="$HOME/mediflow-backups/mediflow-k8s-$(date +%Y%m%d-%H%M%S).dump"
 
-    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
       'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
       > "$BACKUP_FILE"
 
@@ -165,20 +165,20 @@ does not already exist before creating it.
     BACKUP_FILE="$HOME/mediflow-backups/your-backup-file.dump"
     test -s "$BACKUP_FILE" || exit 1
 
-    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
       'createdb -U "$POSTGRES_USER" mediflow_restore_test'
 
-    minikube kubectl -- exec -i -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -i -n mediflow postgres-0 -- sh -c \
       'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges --exit-on-error' \
       < "$BACKUP_FILE"
 
-    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
       'psql -U "$POSTGRES_USER" -d mediflow_restore_test -c "\dt"'
 
 After reviewing the test database, remove only that test database if
 you no longer need it:
 
-    minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
+    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
       'dropdb -U "$POSTGRES_USER" mediflow_restore_test'
 
 ## 5. AWS RDS backup considerations

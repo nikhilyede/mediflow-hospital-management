@@ -63,6 +63,14 @@ minikube kubectl -- -n mediflow port-forward service/mediflow 8000:8000
 ```
 
 ```bash
+# Create the monitoring namespace.
+minikube kubectl -- create namespace monitoring
+
+# Create the Grafana admin Secret.
+minikube kubectl -- -n monitoring create secret generic grafana-admin \
+  --from-literal=admin-password="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+
+# Deploy Prometheus and Grafana.
 minikube kubectl -- apply -f k8s/monitoring/
 minikube kubectl -- -n monitoring get pods,svc
 minikube kubectl -- -n monitoring port-forward service/prometheus 9090:9090

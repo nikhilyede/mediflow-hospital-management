@@ -140,48 +140,7 @@ you no longer need it:
     docker compose exec db sh -c \
       'dropdb -U "$POSTGRES_USER" mediflow_restore_test'
 
-## 3. Kubernetes PostgreSQL backup
-
-The documented Kubernetes deployment uses the PostgreSQL StatefulSet
-pod `postgres-0` in namespace `mediflow`.
-
-    mkdir -p "$HOME/mediflow-backups"
-    chmod 700 "$HOME/mediflow-backups"
-
-    BACKUP_FILE="$HOME/mediflow-backups/mediflow-k8s-$(date +%Y%m%d-%H%M%S).dump"
-
-    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
-      'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-      > "$BACKUP_FILE"
-
-    chmod 600 "$BACKUP_FILE"
-    test -s "$BACKUP_FILE" && ls -lh "$BACKUP_FILE"
-
-## 4. Kubernetes restore test
-
-Set `BACKUP_FILE` to an existing backup. Confirm the test database
-does not already exist before creating it.
-
-    BACKUP_FILE="$HOME/mediflow-backups/your-backup-file.dump"
-    test -s "$BACKUP_FILE" || exit 1
-
-    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
-      'createdb -U "$POSTGRES_USER" mediflow_restore_test'
-
-    minikube kubectl -- exec -i -n mediflow postgres-0 -- sh -c \
-      'pg_restore -U "$POSTGRES_USER" -d mediflow_restore_test --no-owner --no-privileges --exit-on-error' \
-      < "$BACKUP_FILE"
-
-    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
-      'psql -U "$POSTGRES_USER" -d mediflow_restore_test -c "\dt"'
-
-After reviewing the test database, remove only that test database if
-you no longer need it:
-
-    minikube kubectl -- exec -n mediflow postgres-0 -- sh -c \
-      'dropdb -U "$POSTGRES_USER" mediflow_restore_test'
-
-## 5. AWS RDS backup considerations
+## 3. AWS RDS backup considerations
 
 The Terraform configuration for the AWS RDS PostgreSQL instance currently
 sets `backup_retention_period = 1`. This provides a one-day automated
@@ -201,11 +160,10 @@ Before destroying an environment with an active RDS instance, follow
 the snapshot creation and verification procedure in
 [AWS cleanup and RDS snapshot instructions](AWS_CLEANUP.md).
 
-Do not assume that the local Docker Compose or Minikube backup procedures
-in this guide back up the AWS RDS database. They operate on separate
-database instances.
+The local Docker Compose backup procedure in this guide does not back up
+the AWS RDS database. They are separate database instances.
 
-## 6. Operational recommendations
+## 4. Operational recommendations
 
 - Keep multiple dated backups in a protected location.
 - Store important copies outside the development machine.

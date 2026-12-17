@@ -27,14 +27,13 @@ MediFlow supports separate local and cloud deployment environments:
 
 - **Python local development:** SQLite at `instance/mediflow.db` by default.
 - **Docker Compose:** PostgreSQL 16, persisted in the Compose named volume `postgres_data`.
-- **Local Kubernetes / Minikube:** PostgreSQL 16 deployed using the Helm chart as a StatefulSet with persistent storage.
 - **AWS EKS:** The application runs in EKS and uses Amazon RDS for PostgreSQL. The AWS Helm values disable the chart-managed PostgreSQL instance and configure the external RDS connection.
 
-These databases are independent instances. Data written in SQLite, Compose PostgreSQL, Minikube PostgreSQL, or AWS RDS is not automatically copied to another environment. Cloning the repository copies application code only. Jenkins builds and deploys the application image; it does not migrate or synchronize application records.
+These databases are independent instances. Data written in SQLite, Compose PostgreSQL, or AWS RDS is not automatically copied to another environment. Cloning the repository copies application code only. Jenkins builds and deploys the application image; it does not migrate or synchronize application records.
 
 ## Persistence and backups
 
-Docker Compose PostgreSQL uses a named Docker volume. Local Minikube PostgreSQL uses a persistent volume claim (PVC). AWS database persistence is managed by Amazon RDS and its backup configuration.
+Docker Compose PostgreSQL uses a named Docker volume. AWS database persistence is managed by Amazon RDS and its backup configuration.
 
 The Kubernetes Prometheus and Grafana deployments currently use `emptyDir` storage. Their monitoring history can be lost when their pods are recreated. This is separate from application database persistence.
 

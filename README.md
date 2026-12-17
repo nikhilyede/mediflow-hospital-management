@@ -2,7 +2,7 @@
 
 MediFlow is an end-to-end DevOps portfolio project demonstrating how a Flask application can be built, tested, security-scanned, containerized, deployed, and monitored using modern DevOps tools.
 
-The primary cloud deployment architecture uses **AWS EKS, Amazon ECR, Terraform, Jenkins, Docker, Helm, Trivy, Prometheus, and Grafana**. Docker Compose and Minikube provide alternative environments for local development and testing.
+The primary cloud deployment architecture uses **AWS EKS, Amazon ECR, Terraform, Jenkins, Docker, Helm, Trivy, Prometheus, and Grafana**. Docker Compose and local Python provide environments for application development and testing.
 
 > **Educational project:** Use fictional records only. Never enter real patient information or use this application for clinical decisions. MediFlow is not a certified healthcare or billing system.
 
@@ -325,7 +325,6 @@ The following screenshots demonstrate the project's DevOps implementation.
 
 - [Docker Compose](docs/DOCKER.md)
 - [Local Python Development](docs/LOCAL_SETUP.md)
-- [Kubernetes with Minikube](docs/KUBERNETES.md)
 
 ## Important notes
 

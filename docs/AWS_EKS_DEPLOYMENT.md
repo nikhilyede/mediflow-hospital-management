@@ -1,19 +1,31 @@
 # AWS EKS Deployment Guide
 
+This guide explains how to provision the MediFlow AWS infrastructure, deploy the application to Amazon EKS, connect it to Amazon RDS PostgreSQL, and configure the initial administrator account.
+
+**Important:** AWS infrastructure can incur charges. This project previously had its AWS infrastructure destroyed to avoid ongoing costs. Do not run Terraform apply unless you intentionally want to provision AWS resources.
+
 ## Architecture
 
-- Terraform provisions AWS infrastructure.
+- Terraform provisions the AWS infrastructure.
 - Amazon EKS runs the MediFlow application.
 - Amazon ECR stores Docker images.
 - Amazon RDS PostgreSQL stores application data in private subnets.
-- An Application Load Balancer provides external HTTP access.
-- Helm manages Kubernetes deployments.
-- Jenkins builds, tests, scans, and deploys application images.
+- AWS Load Balancer Controller manages the Kubernetes Ingress and provisions an Application Load Balancer.
+- Helm manages Kubernetes application deployments.
+- Jenkins builds, tests, scans and deploys application images.
 - Prometheus and Grafana provide monitoring.
 
-## Prerequisites
+## 1. Prerequisites
 
-AWS CLI, Terraform 1.5+, Docker, kubectl, Helm, and appropriate AWS IAM permissions.
+You need:
+
+- An AWS account with permissions to provision the required infrastructure.
+- AWS CLI configured with an administrative deployment identity.
+- Terraform 1.5 or later.
+- Docker.
+- kubectl.
+- Helm.
+- Git and Python 3.
 
 Verify your AWS identity:
 
@@ -21,179 +33,407 @@ Verify your AWS identity:
 aws sts get-caller-identity
 ```
 
-## Configure Terraform
+Confirm that the AWS CLI is configured for the intended account before proceeding.
 
-Before configuring the EKS endpoint allowlist, understand which IP address is required.
+## 2. Configure Terraform
 
-### Find the public IPv4 address used for AWS access
+Clone the repository and enter the project directory:
 
-Run this command from the computer and network that you intend to use for AWS CLI and `kubectl` access:
+```bash
+git clone https://github.com/nikhilyede/mediflow-hospital-management.git
+cd mediflow-hospital-management
+```
+
+Create the Terraform variables file:
+
+```bash
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+```
+
+### Configure the EKS public endpoint allowlist
+
+Find the public IPv4 address of the network from which you will administer AWS:
 
 ```bash
 curl -4 https://checkip.amazonaws.com
 ```
 
-The command displays the public IPv4 address seen by the internet. Use this address, not your computer's private LAN address (often something like `192.168.x.x`), and not the AWS VPC CIDR.
-
-If you are connected through a VPN or corporate proxy, the displayed address may be the VPN or proxy's public outbound address. Use the address for the network path from which you will actually administer the cluster.
-
-### Configure the EKS public endpoint CIDR
-
-From the repository root:
+Open `terraform/terraform.tfvars`:
 
 ```bash
-cd terraform
-cp terraform.tfvars.example terraform.tfvars
-nano terraform.tfvars
-cd ..
+nano terraform/terraform.tfvars
 ```
 
-In `terraform.tfvars`, replace the example value with your public IPv4 address followed by `/32`:
+Set the public endpoint allowlist using your actual public IPv4 address:
 
 ```hcl
 cluster_endpoint_public_access_cidrs = ["YOUR_PUBLIC_IP/32"]
 ```
 
-For example, if the command returned `203.0.113.25`, the configuration would be:
+For example, if your public IP is `203.0.113.25`:
 
 ```hcl
 cluster_endpoint_public_access_cidrs = ["203.0.113.25/32"]
 ```
 
-`203.0.113.25` is a reserved documentation example. Replace it with the actual address returned by the command. Do not copy the example address into a real deployment.
+This is a documentation example, not an address to use in a real deployment.
 
-**What does `/32` mean?**
+The `/32` suffix restricts access to exactly one IPv4 address. Do not use `0.0.0.0/0`.
 
-CIDR notation describes an IP address range. An IPv4 address followed by `/32` allows exactly that one IPv4 address. This is preferable to allowing a broad range when only one administrator's current network needs access.
+The EKS public endpoint allowlist is different from the VPC CIDR. The VPC uses private addresses inside AWS, while the allowlist controls which public addresses can reach the Kubernetes API endpoint.
 
-**Why is this setting needed?**
+If your public IP changes, update the allowlist and apply the reviewed Terraform change before administering the cluster again.
 
-The EKS Kubernetes API endpoint is used by tools such as `kubectl` to administer the cluster. Restricting its public access CIDRs means only the listed public IP addresses can reach the public endpoint. This is a network-level restriction; it is not a MediFlow website login or staff-role setting.
+## 3. Review and provision AWS infrastructure
 
-**Do not use `0.0.0.0/0`.** That value allows connections to the public endpoint from every IPv4 address. Keep the allowlist restricted to the networks that genuinely need access.
-
-### Do not confuse the two CIDR settings
-
-- `cluster_endpoint_public_access_cidrs` is the public IPv4 allowlist for reaching the EKS Kubernetes API endpoint.
-- The VPC CIDR, such as `10.20.0.0/16` in the Terraform network configuration, is the private IP address range used inside the AWS virtual network.
-
-They serve different purposes. Do not put the VPC CIDR or a private LAN address in the public endpoint allowlist.
-
-The Terraform EKS configuration enables both private and public endpoint access. The public CIDR allowlist restricts access through the public endpoint; private endpoint access is handled through network connectivity inside the VPC.
-
-### If your public IP changes
-
-Some home and office internet connections use a changing public IP address. If your public IP changes, the old `/32` entry will no longer match your current address, and `kubectl` access through the public endpoint may time out.
-
-1. Run `curl -4 https://checkip.amazonaws.com` again.
-2. Update `cluster_endpoint_public_access_cidrs` in `terraform/terraform.tfvars` with the new address and `/32`.
-3. Review the Terraform plan and apply the endpoint configuration change when you intentionally manage an existing EKS deployment.
-
-Do not broaden the allowlist to `0.0.0.0/0` just to work around a changed IP address.
-
-### Review Terraform before provisioning
-
-From the repository root:
+Initialize Terraform:
 
 ```bash
 terraform -chdir=terraform init
+```
+
+Validate the configuration:
+
+```bash
 terraform -chdir=terraform validate
+```
+
+Review the proposed infrastructure changes:
+
+```bash
 terraform -chdir=terraform plan
 ```
 
-Review the plan and estimated AWS costs before approving any infrastructure changes. Only if you intentionally want to provision or update the AWS infrastructure, run:
+Review the plan and expected AWS costs carefully.
+
+Only when you intentionally want to provision the infrastructure:
 
 ```bash
 terraform -chdir=terraform apply
 ```
 
-This project previously had its AWS infrastructure destroyed to avoid ongoing charges. These instructions document a future deployment; do not run `apply` unless you deliberately intend to create or update billable AWS resources.
+Review the plan again and confirm the operation.
 
-## Connect to EKS
+Terraform provisions the VPC, networking, EKS cluster, worker node group, ECR repository, RDS PostgreSQL database, IAM roles and policies, AWS Load Balancer Controller IAM configuration, and Jenkins IAM authorization.
+
+**Cost warning:** EKS, EC2 worker nodes, RDS, load balancers, storage and related AWS services can incur charges while running.
+
+## 4. Connect to Amazon EKS
+
+Update your local kubeconfig:
 
 ```bash
-aws eks update-kubeconfig --region us-east-1 --name mediflow-eks
+aws eks update-kubeconfig \
+  --region us-east-1 \
+  --name mediflow-eks
+```
+
+Verify the cluster connection:
+
+```bash
 kubectl get nodes
 kubectl get pods -n default
 ```
 
-If the connection times out, check whether your public IP changed and update the EKS API allowlist.
+The worker node should eventually report `Ready`.
 
-## Install AWS Load Balancer Controller
+If the connection times out, verify your public IP and the EKS endpoint allowlist.
 
-Terraform creates the IAM policy, OIDC provider, and controller IAM role. Install the controller after connecting to EKS and before deploying MediFlow.
+## 5. Configure the RDS database connection
+
+Terraform creates the PostgreSQL database with AWS-managed master credentials.
+
+Retrieve the current database endpoint:
+
+```bash
+terraform -chdir=terraform output -raw rds_endpoint
+```
+
+Retrieve the database name and username:
+
+```bash
+terraform -chdir=terraform output -raw rds_database_name
+terraform -chdir=terraform output -raw rds_username
+```
+
+Open the AWS Helm values file:
+
+```bash
+nano helm/mediflow/values-aws.yaml
+```
+
+Update the database settings using the current Terraform outputs:
+
+```yaml
+database:
+  host: YOUR_CURRENT_RDS_ENDPOINT
+  port: 5432
+  name: mediflow
+  user: mediflowadmin
+```
+
+Replace the example database name and username if your Terraform variables use different values.
+
+The hostname must be the current RDS endpoint, not an endpoint copied from an earlier deployment. Jenkins also uses this values file, so keep it updated.
+
+The AWS configuration must continue to use:
+
+```yaml
+postgres:
+  enabled: false
+```
+
+This ensures that the application uses Amazon RDS rather than deploying an additional PostgreSQL instance inside Kubernetes.
+
+## 6. Create the Kubernetes application Secret
+
+The application requires an existing Kubernetes Secret named `mediflow-secrets`.
+
+It must contain:
+
+| Secret key | Purpose |
+|---|---|
+| `secret-key` | Flask application signing secret |
+| `postgres-password` | RDS database master password |
+
+Terraform enables AWS-managed RDS master credentials. AWS stores the generated database credentials in Secrets Manager.
+
+Retrieve the secret ARN:
+
+```bash
+RDS_SECRET_ARN=$(terraform -chdir=terraform output -raw rds_master_secret_arn)
+```
+
+The following procedure retrieves the password without printing it or placing it directly in a command argument.
+
+Run it in Bash:
+
+```bash
+set -euo pipefail
+umask 077
+
+SECRET_ENV_FILE=$(mktemp)
+
+cleanup() {
+  rm -f "$SECRET_ENV_FILE"
+}
+trap cleanup EXIT
+
+APP_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+
+printf 'secret-key=%s\n' "$APP_SECRET_KEY" > "$SECRET_ENV_FILE"
+
+aws secretsmanager get-secret-value \
+  --secret-id "$RDS_SECRET_ARN" \
+  --query SecretString \
+  --output text |
+python3 -c 'import json,sys; print("postgres-password=" + json.load(sys.stdin)["password"])' \
+  >> "$SECRET_ENV_FILE"
+
+kubectl create secret generic mediflow-secrets \
+  --namespace default \
+  --from-env-file="$SECRET_ENV_FILE" \
+  --dry-run=client \
+  -o yaml |
+kubectl apply -f -
+
+unset APP_SECRET_KEY RDS_SECRET_ARN
+rm -f "$SECRET_ENV_FILE"
+trap - EXIT
+```
+
+This expects the standard AWS-managed RDS secret JSON field named `password`.
+
+Verify that the Kubernetes Secret exists without displaying its values:
+
+```bash
+kubectl get secret mediflow-secrets -n default
+```
+
+Never print, commit or share the secret values.
+
+If the database password is rotated, update the Kubernetes Secret and restart the application deployment so the new password is loaded.
+
+## 7. Install AWS Load Balancer Controller
+
+Terraform creates the controller IAM policy, OIDC provider and dedicated IAM role.
+
+Add the AWS EKS Helm repository:
 
 ```bash
 helm repo add eks https://aws.github.io/eks-charts
 helm repo update eks
+```
+
+Create the controller service account:
+
+```bash
+kubectl create serviceaccount aws-load-balancer-controller \
+  -n kube-system \
+  --dry-run=client -o yaml |
+kubectl apply -f -
+```
+
+Annotate the service account with the IAM role:
+
+```bash
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-kubectl create serviceaccount aws-load-balancer-controller -n kube-system --dry-run=client -o yaml | kubectl apply -f -
-kubectl annotate serviceaccount aws-load-balancer-controller -n kube-system eks.amazonaws.com/role-arn=arn:aws:iam::${ACCOUNT_ID}:role/AmazonEKSLoadBalancerControllerRole --overwrite
-helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller -n kube-system --version 3.6.3 --set clusterName=mediflow-eks --set serviceAccount.create=false --set serviceAccount.name=aws-load-balancer-controller --set region=us-east-1 --set vpcId=$(terraform -chdir=terraform output -raw vpc_id)
-kubectl rollout status deployment/aws-load-balancer-controller -n kube-system --timeout=180s
+
+kubectl annotate serviceaccount aws-load-balancer-controller \
+  -n kube-system \
+  eks.amazonaws.com/role-arn="arn:aws:iam::${ACCOUNT_ID}:role/AmazonEKSLoadBalancerControllerRole" \
+  --overwrite
 ```
 
-Run these commands only after Terraform has created the cluster and EKS kubeconfig is configured. The initial Helm installation installs the controller CRDs.
-
-## Verify application resources
+Install the controller:
 
 ```bash
-kubectl get secret mediflow-secrets -n default
-kubectl get deployment,service,ingress -n default
-helm list -n default
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+  -n kube-system \
+  --version 3.6.3 \
+  --set clusterName=mediflow-eks \
+  --set serviceAccount.create=false \
+  --set serviceAccount.name=aws-load-balancer-controller \
+  --set region=us-east-1 \
+  --set vpcId="$(terraform -chdir=terraform output -raw vpc_id)"
 ```
 
-The AWS Helm configuration is `helm/mediflow/values-aws.yaml`. Database credentials are provided through the existing Kubernetes Secret `mediflow-secrets`. Never print or commit secret values.
-
-## Deploy with Helm
-
-Jenkins normally performs application deployments. For a manual deployment, verify that the required ECR image and Kubernetes Secret already exist:
+Wait for the controller:
 
 ```bash
-helm upgrade --install mediflow ./helm/mediflow --namespace default -f helm/mediflow/values-aws.yaml --wait --timeout 5m
-kubectl rollout status deployment/mediflow -n default --timeout=180s
+kubectl rollout status deployment/aws-load-balancer-controller \
+  -n kube-system \
+  --timeout=180s
 ```
 
-## Create the initial administrator
+The controller must be installed before deploying the application Ingress.
 
-MediFlow does not automatically create an administrator account. There are no default login credentials. After deploying the application and configuring its database, create the initial administrator interactively:
+## 8. Prepare for the first application deployment
 
-```bash
-kubectl exec -it -n default deploy/mediflow -- flask --app run.py create-admin
-```
+A newly created Amazon ECR repository does not contain a MediFlow image. Do not run a manual Helm installation before an image has been pushed to ECR.
 
-Enter an administrator username and a password of at least 12 characters when prompted, then confirm the password. The application stores a password hash, not the plaintext password. Create the account separately for each environment database and keep the credentials in a secure password manager.
+The recommended first deployment uses Jenkins. The pipeline builds the application image, runs automated tests and Trivy scans, pushes the image to ECR, and deploys it to EKS using Helm.
 
-## Verify readiness
+Verify that the Kubernetes Secret exists with `kubectl get secret mediflow-secrets -n default` and confirm that `helm/mediflow/values-aws.yaml` contains the current RDS endpoint.
+
+Continue to [Section 9: Configure Jenkins CI/CD](#9-configure-jenkins-cicd), complete the Jenkins setup, and run the `MediFlow-CI-CD` pipeline.
+
+After the first deployment succeeds, continue to Section 10 to verify application readiness. Then follow Section 11 to create the initial administrator.
+
+Use Jenkins for subsequent application releases. Manual Helm deployment is useful for troubleshooting when the required image tag already exists in ECR.
+
+## 9. Configure Jenkins CI/CD
+
+Terraform creates a dedicated IAM user named `mediflow-jenkins`.
+
+Its permissions include:
+
+- Authentication to Amazon ECR.
+- Push permissions for the MediFlow ECR repository.
+- Permission to describe the MediFlow EKS cluster.
+- An EKS access entry with administrative permissions scoped to the `default` namespace.
+
+After Terraform has provisioned the infrastructure, create an access key for this IAM user through the AWS Console.
+
+Store the access key ID and secret access key in Jenkins Credentials using the IDs expected by the Jenkinsfile:
+
+- `aws-access-key-id`
+- `aws-secret-access-key`
+
+Do not generate or store access keys in Terraform.
+
+Configure the Jenkins Pipeline job to use the repository's `Jenkinsfile`.
+
+See [Jenkins CI/CD Guide](JENKINS.md) for the complete setup and verification procedure.
+
+Terraform provisioning is separate from the Jenkins application deployment pipeline.
+
+## 10. Verify application readiness
+
+Get the Ingress details:
 
 ```bash
 kubectl get ingress mediflow -n default
+```
+
+Wait for the Ingress to receive an Application Load Balancer hostname:
+
+```bash
+kubectl get ingress mediflow -n default -w
+```
+
+Use the assigned hostname to check readiness:
+
+```bash
 curl -i http://YOUR_ALB_HOSTNAME/ready
 ```
 
-Successful readiness verification returns HTTP 200.
+A successful readiness check returns HTTP 200.
 
-## Jenkins CI/CD
+If the hostname is not assigned, inspect the controller logs and Ingress events:
 
-The Jenkinsfile checks out GitHub code, configures AWS access, builds the Docker image, runs Pytest, scans the filesystem and image with Trivy, pushes the image to ECR, deploys through Helm, and verifies rollout and readiness.
+```bash
+kubectl describe ingress mediflow -n default
 
-Terraform infrastructure provisioning is separate from the Jenkins application pipeline. See [Jenkins Guide](JENKINS.md).
+kubectl logs deployment/aws-load-balancer-controller \
+  -n kube-system \
+  --tail=100
+```
 
-## Monitoring
+## 11. Create the initial administrator
 
-Monitoring manifests are in `k8s/monitoring/`.
+MediFlow does not automatically create an administrator account. There are no default login credentials.
+
+After the application is deployed and connected to its database, run:
+
+```bash
+kubectl exec -it -n default deploy/mediflow -- \
+  flask --app run.py create-admin
+```
+
+Follow the interactive prompts:
+
+1. Enter an administrator username.
+2. Enter a password.
+3. Confirm the password.
+
+The password must contain at least 12 characters. MediFlow stores a password hash rather than the plaintext password.
+
+Create an administrator separately for each environment database. Store the credentials securely.
+
+See [Access Control Guide](ACCESS_CONTROL.md) for staff roles and account management.
+
+## 12. Monitoring
+
+Monitoring manifests are maintained in `k8s/monitoring/`.
+
+Check monitoring resources:
 
 ```bash
 kubectl get pods -n monitoring
 kubectl get services -n monitoring
 ```
 
-See [Monitoring Guide](MONITORING.md).
+See [Monitoring Guide](MONITORING.md) for deployment and access instructions.
 
-## Cost and cleanup warning
+## 13. Cost management and cleanup
 
-AWS EKS, EC2, RDS, load balancers, and storage can incur charges. Before destroying infrastructure, create and verify an RDS snapshot. Terraform currently uses `skip_final_snapshot = true`; database destruction can permanently delete data.
+AWS resources can continue generating charges even when the application is not being used.
 
-Follow [AWS Cleanup Guide](AWS_CLEANUP.md) only when ready to retire the deployment.
+Before retiring the environment:
 
-Use fictional demonstration records only. This project is not certified for production healthcare use.
+1. Create an RDS snapshot if database retention is required.
+2. Verify that the snapshot is available.
+3. Review the Terraform destruction plan.
+4. Destroy the infrastructure only when you intend to retire it.
+5. Verify that billable resources have been removed.
+
+The current Terraform RDS configuration uses `skip_final_snapshot = true` and disables deletion protection. Destroying the database can permanently delete its data.
+
+Follow the [AWS Cleanup Guide](AWS_CLEANUP.md) before removing infrastructure.
+
+## Important notes
+
+- Keep AWS credentials, database passwords, Flask secrets, kubeconfig files and Terraform state out of Git.
+- Use fictional demonstration records only.
+- MediFlow is a portfolio project and is not certified for production healthcare use.

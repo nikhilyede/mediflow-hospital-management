@@ -11,3 +11,13 @@ instance
 *.sqlite*
 .coverage
 htmlcov
+
+# Terraform local files
+**/.terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+
+# Git and backup files
+*.before-*

@@ -37,6 +37,9 @@
 
                 {% if current_user.is_authenticated %}
                 <div class="user-menu"><span>{{ current_user.username }}</span>
+                    {% if current_user.role == "admin" %}
+                    <a class="btn" href="{{ url_for('main.admin_change_password') }}">Change password</a>
+                    {% endif %}
                     <form method="POST" action="{{ url_for('main.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn logout-button">Logout</button></form>
                 </div>
                 {% endif %}

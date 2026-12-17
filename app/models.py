@@ -18,6 +18,10 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="staff")
     is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=true())
+    session_version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+
+    def get_id(self):
+        return f"{self.id}:{self.session_version}"
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -29,8 +33,18 @@ class User(UserMixin, db.Model):
 @login_manager.user_loader
 def load_user(user_id):
     try:
-        return db.session.get(User, int(user_id))
-    except (TypeError, ValueError):
+        user_id, session_version = user_id.split(":", 1)
+        user = db.session.scalar(
+            db.select(User)
+            .where(User.id == int(user_id))
+            .execution_options(populate_existing=True)
+        )
+        if user is None or not user.is_active:
+            return None
+        if user.session_version != int(session_version):
+            return None
+        return user
+    except (AttributeError, TypeError, ValueError):
         return None
 
 

@@ -809,6 +809,65 @@ def manage_users():
     )
 
 
+@bp.route("/admin/change-password", methods=["GET", "POST"])
+@login_required
+@roles_required("admin")
+def admin_change_password():
+    if request.method == "POST":
+        current_password = request.form.get("current_password", "")
+        new_password = request.form.get("new_password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if not current_user.check_password(current_password):
+            flash("Current password is incorrect.", "error")
+        elif len(new_password) < 12:
+            flash("New password must contain at least 12 characters.", "error")
+        elif new_password != confirm_password:
+            flash("New passwords do not match.", "error")
+        elif current_password == new_password:
+            flash("Choose a password different from your current password.", "error")
+        else:
+            current_user.set_password(new_password)
+            current_user.session_version += 1
+            db.session.commit()
+            logout_user()
+            flash("Password changed. Please log in again.", "success")
+            return redirect(url_for("main.login"))
+
+    return render_template("admin_change_password.html")
+
+
+@bp.post("/admin/users/<int:user_id>/reset-password")
+@login_required
+@roles_required("admin")
+def reset_user_password(user_id):
+    user = db.session.get(User, user_id)
+    if user is None:
+        abort(404)
+
+    if user.id == current_user.id:
+        flash("Use the Change password page to update your own password.", "error")
+        return redirect(url_for("main.manage_users"))
+
+    new_password = request.form.get("new_password", "")
+    confirm_password = request.form.get("confirm_password", "")
+
+    if len(new_password) < 12:
+        flash("New password must contain at least 12 characters.", "error")
+    elif new_password != confirm_password:
+        flash("New passwords do not match.", "error")
+    else:
+        user.set_password(new_password)
+        user.session_version += 1
+        db.session.commit()
+        flash(
+            f"Password reset for '{user.username}'. Share the new password securely.",
+            "success",
+        )
+
+    return redirect(url_for("main.manage_users"))
+
+
 @bp.post("/admin/users/<int:user_id>/toggle")
 @login_required
 @roles_required("admin")
@@ -836,6 +895,7 @@ def toggle_user_active(user_id):
             return redirect(url_for("main.manage_users"))
 
     user.is_active = not user.is_active
+    user.session_version += 1
     db.session.commit()
     state = "activated" if user.is_active else "deactivated"
     flash(f"Account '{user.username}' {state}.", "success")

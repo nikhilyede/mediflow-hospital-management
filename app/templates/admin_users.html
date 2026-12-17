@@ -35,7 +35,7 @@
     <div class="section-heading">
         <div>
             <h3>Staff directory</h3>
-            <p>Activate or deactivate accounts without deleting staff records.</p>
+            <p>Activate, deactivate or reset passwords without deleting staff records.</p>
         </div>
         <span>{{ users|length }} account(s)</span>
     </div>
@@ -62,6 +62,19 @@
                             <button class="btn" type="submit">Activate</button>
                             {% endif %}
                         </form>
+                        <details>
+                            <summary>Reset password</summary>
+                            <form method="POST" action="{{ url_for('main.reset_user_password', user_id=user.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <label>New password
+                                    <input type="password" name="new_password" minlength="12" required autocomplete="new-password">
+                                </label>
+                                <label>Confirm password
+                                    <input type="password" name="confirm_password" minlength="12" required autocomplete="new-password">
+                                </label>
+                                <button class="btn" type="submit">Reset password</button>
+                            </form>
+                        </details>
                         {% endif %}
                     </td>
                 </tr>

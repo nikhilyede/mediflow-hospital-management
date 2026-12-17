@@ -98,6 +98,14 @@ def create_app(test_config=None):
                     db.session.execute(text(
                         f'ALTER TABLE "{table_name}" ADD COLUMN "{column_name}" {definition}'
                     ))
+        user_columns = {
+            column["name"] for column in inspect(db.engine).get_columns("user")
+        }
+        if "session_version" not in user_columns:
+            db.session.execute(text(
+                'ALTER TABLE "user" ADD COLUMN "session_version" '
+                'INTEGER NOT NULL DEFAULT 1'
+            ))
         db.session.commit()
 
     @app.cli.command("init-db")

@@ -33,6 +33,22 @@ pipeline {
                     unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
                     mkdir -p "$(dirname "$KUBECONFIG")"
                     chmod 700 "$(dirname "$KUBECONFIG")"
+                    echo "========== PIPELINE AWS DIAGNOSTICS =========="
+                    echo "USER=$(whoami)"
+                    echo "HOME=$HOME"
+                    echo "PATH=$PATH"
+                    command -v aws
+                    aws --version
+                    env | grep -E "^(AWS_|HOME=|PATH=|HTTP_PROXY=|HTTPS_PROXY=|ALL_PROXY=)" | sed -E "s/(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)=.*/\\1=[REDACTED]/"
+                    echo "========== IMDS CHECK =========="
+                    TOKEN=$(curl --noproxy "*" -sS --connect-timeout 3 -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" http://169.254.169.254/latest/api/token || true)
+                    if [ -n "$TOKEN" ]; then
+                        echo "IMDS_TOKEN_OK"
+                        curl --noproxy "*" -sS --connect-timeout 3 -o /dev/null -w "ROLE_ENDPOINT_HTTP=%{http_code}\\n" -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/iam/security-credentials/mediflow-jenkins-ec2-role
+                    else
+                        echo "IMDS_TOKEN_FAILED"
+                    fi
+                    echo "========== AWS IDENTITY =========="
                     aws sts get-caller-identity
                     aws eks update-kubeconfig \
                       --region "$AWS_DEFAULT_REGION" \

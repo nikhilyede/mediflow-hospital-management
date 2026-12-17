@@ -2,13 +2,15 @@
 
 MediFlow is an end-to-end DevOps portfolio project that demonstrates how a web application can be built, tested, security-scanned, containerized, deployed, and monitored using modern DevOps tools.
 
-The primary deployment uses **Kubernetes on AWS EKS**, with Jenkins CI/CD, Terraform, Docker, Helm, Trivy, Prometheus, and Grafana.
+The project includes an AWS EKS deployment configuration using Jenkins CI/CD, Terraform, Docker, Helm, Trivy, Prometheus, and Grafana. Local Docker Compose deployment and application tests have been verified; AWS infrastructure is not assumed to be running.
 
 > **Educational project:** Use fictional records only. Never enter real patient information or use this application for clinical decisions. It is not a certified healthcare or billing system.
 
 ## Quick navigation
 
 - [📸 Project screenshots](#devops-implementation-screenshots)
+- [Initial administrator setup](#initial-mediflow-administrator-account)
+- [Application screenshots](#application-screenshots)
 - [CI/CD pipeline](#cicd-pipeline)
 - [Terraform infrastructure](#infrastructure-provisioning-with-terraform)
 - [Local Docker deployment](#run-locally-with-docker-compose)
@@ -73,18 +75,16 @@ Jenkins automates the delivery workflow:
 
 
 1. Checkout application source code from GitHub.
+2. Configure AWS credentials and connect to the EKS cluster.
+3. Build the Docker image.
+4. Run automated tests using Pytest.
+5. Scan the source filesystem using Trivy.
+6. Scan the Docker image using Trivy.
+7. Push the versioned image to Amazon ECR.
+8. Deploy the application to AWS EKS using Helm.
+9. Verify the Kubernetes rollout and application readiness.
 
-2. Build the Docker image.
-
-3. Run automated tests using Pytest.
-
-4. Scan source files and the container image using Trivy.
-
-5. Push the versioned image to Amazon ECR.
-
-6. Deploy the application to AWS EKS using Helm.
-
-7. Verify Kubernetes rollout and application readiness.
+The pipeline is defined in the repository's `Jenkinsfile`. AWS configuration currently runs before the build and test stages, so AWS connectivity is required for the complete pipeline.
 
 
 
@@ -135,6 +135,9 @@ The infrastructure includes:
 Infrastructure configuration is maintained in the `terraform/` directory.
 
 See the [AWS EKS deployment guide](docs/AWS_EKS_DEPLOYMENT.md) for initialization, planning, provisioning and deployment instructions.
+
+The Helm chart supports an in-cluster PostgreSQL StatefulSet when PostgreSQL is explicitly enabled. Its AWS values disable that database and configure the application to use Amazon RDS instead. The default chart values expect an external database unless PostgreSQL is enabled.
+
 
 ## Monitoring and observability
 

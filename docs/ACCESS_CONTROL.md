@@ -32,6 +32,20 @@ and route-level authorization decorators.
 - The last active administrator cannot be deactivated.
 - Users cannot deactivate their own account through staff management.
 
+## Administrator password management
+
+MediFlow provides administrator-only password management:
+
+- An administrator can change their own password from the **Change password** page.
+- Changing your own password requires the current password, a new password of at least 12 characters, and confirmation of the new password.
+- After changing their own password, the administrator is logged out and must sign in again.
+- An administrator can reset another staff member's password from staff account management.
+- Staff password resets require a new password of at least 12 characters and confirmation.
+- An administrator cannot use the staff reset action to reset their own password; they must use the **Change password** page.
+- Password changes, staff password resets, and account activation changes invalidate existing sessions for the affected account. The affected user must sign in again.
+
+MediFlow stores password hashes, not recoverable plaintext passwords. If a user forgets a password, an administrator must reset it; the original password cannot be retrieved.
+
 ## Creating the first administrator
 
 For a new database without an administrator, run:

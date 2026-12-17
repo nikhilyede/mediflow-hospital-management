@@ -232,9 +232,11 @@ Docker Compose preserves database data in its named volume when using `docker co
 
 See the [Docker deployment guide](docs/DOCKER.md) for complete instructions.
 
-## Initial administrator account
+## Initial MediFlow administrator account
 
-MediFlow does not create a default administrator account or ship with a default username or password. Create the administrator after deploying the application. The command prompts you to enter a username and password, then confirm the password. Passwords must contain at least 12 characters and are stored as secure password hashes.
+The MediFlow administrator is an application account stored in the application's database. It is separate from your AWS IAM identity and your Kubernetes access.
+
+MediFlow does not create a default administrator account and does not ship with default login credentials. After deploying the application and configuring its database, create the first administrator interactively.
 
 For AWS EKS, run:
 
@@ -242,7 +244,15 @@ For AWS EKS, run:
 kubectl exec -it -n default deploy/mediflow -- flask --app run.py create-admin
 ```
 
-Create an administrator separately for each environment because each environment uses its own database. The password cannot be retrieved from the database later; keep it in a secure password manager. See the Docker, local setup, and Kubernetes guides for the corresponding commands in those environments.
+Enter an administrator username and a password of at least 12 characters when prompted, then confirm the password. Password input is hidden. The application stores a password hash rather than the plaintext password, and duplicate usernames are rejected.
+
+Create an administrator separately for each environment because each environment has its own database. Keep the credentials in a secure password manager. Do not put passwords in source code, README files, shell scripts, or Git.
+
+The MediFlow administrator can manage staff accounts and reset other staff members' passwords. An administrator changes their own password through the **Change password** page.
+
+**Important:** Creating a MediFlow administrator does not grant AWS permissions, change the EKS API IP allowlist, or give someone access to run `kubectl`. Those permissions are managed separately through AWS IAM and Kubernetes access controls.
+
+See the [AWS EKS deployment guide](docs/AWS_EKS_DEPLOYMENT.md), [Access control guide](docs/ACCESS_CONTROL.md), and the Docker, local setup, and Minikube guides for environment-specific instructions.
 
 ## Application screenshots
 
@@ -302,7 +312,7 @@ AWS EKS is the primary deployment walkthrough. Alternative environments are docu
 
 - This is an educational DevOps portfolio project, not a production-certified healthcare platform.
 
-- The current AWS deployment is a learning environment, not a highly available production system.
+- The documented AWS deployment is a learning environment, not a highly available production system.
 
 - The application endpoint currently uses HTTP; HTTPS requires a domain and TLS certificate.
 

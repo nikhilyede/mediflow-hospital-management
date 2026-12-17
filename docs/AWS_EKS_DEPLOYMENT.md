@@ -23,24 +23,91 @@ aws sts get-caller-identity
 
 ## Configure Terraform
 
+Before configuring the EKS endpoint allowlist, understand which IP address is required.
+
+### Find the public IPv4 address used for AWS access
+
+Run this command from the computer and network that you intend to use for AWS CLI and `kubectl` access:
+
+```bash
+curl -4 https://checkip.amazonaws.com
+```
+
+The command displays the public IPv4 address seen by the internet. Use this address, not your computer's private LAN address (often something like `192.168.x.x`), and not the AWS VPC CIDR.
+
+If you are connected through a VPN or corporate proxy, the displayed address may be the VPN or proxy's public outbound address. Use the address for the network path from which you will actually administer the cluster.
+
+### Configure the EKS public endpoint CIDR
+
+From the repository root:
+
 ```bash
 cd terraform
 cp terraform.tfvars.example terraform.tfvars
 nano terraform.tfvars
-```
-
-Set `cluster_endpoint_public_access_cidrs` to your current public IP with `/32`. Never use `0.0.0.0/0`.
-
-Review infrastructure changes before applying:
-
-```bash
-terraform init
-terraform validate
-terraform plan
 cd ..
 ```
 
-If the plan is approved, run `terraform -chdir=terraform apply` from the repository root. Review the AWS costs before confirming.
+In `terraform.tfvars`, replace the example value with your public IPv4 address followed by `/32`:
+
+```hcl
+cluster_endpoint_public_access_cidrs = ["YOUR_PUBLIC_IP/32"]
+```
+
+For example, if the command returned `203.0.113.25`, the configuration would be:
+
+```hcl
+cluster_endpoint_public_access_cidrs = ["203.0.113.25/32"]
+```
+
+`203.0.113.25` is a reserved documentation example. Replace it with the actual address returned by the command. Do not copy the example address into a real deployment.
+
+**What does `/32` mean?**
+
+CIDR notation describes an IP address range. An IPv4 address followed by `/32` allows exactly that one IPv4 address. This is preferable to allowing a broad range when only one administrator's current network needs access.
+
+**Why is this setting needed?**
+
+The EKS Kubernetes API endpoint is used by tools such as `kubectl` to administer the cluster. Restricting its public access CIDRs means only the listed public IP addresses can reach the public endpoint. This is a network-level restriction; it is not a MediFlow website login or staff-role setting.
+
+**Do not use `0.0.0.0/0`.** That value allows connections to the public endpoint from every IPv4 address. Keep the allowlist restricted to the networks that genuinely need access.
+
+### Do not confuse the two CIDR settings
+
+- `cluster_endpoint_public_access_cidrs` is the public IPv4 allowlist for reaching the EKS Kubernetes API endpoint.
+- The VPC CIDR, such as `10.20.0.0/16` in the Terraform network configuration, is the private IP address range used inside the AWS virtual network.
+
+They serve different purposes. Do not put the VPC CIDR or a private LAN address in the public endpoint allowlist.
+
+The Terraform EKS configuration enables both private and public endpoint access. The public CIDR allowlist restricts access through the public endpoint; private endpoint access is handled through network connectivity inside the VPC.
+
+### If your public IP changes
+
+Some home and office internet connections use a changing public IP address. If your public IP changes, the old `/32` entry will no longer match your current address, and `kubectl` access through the public endpoint may time out.
+
+1. Run `curl -4 https://checkip.amazonaws.com` again.
+2. Update `cluster_endpoint_public_access_cidrs` in `terraform/terraform.tfvars` with the new address and `/32`.
+3. Review the Terraform plan and apply the endpoint configuration change when you intentionally manage an existing EKS deployment.
+
+Do not broaden the allowlist to `0.0.0.0/0` just to work around a changed IP address.
+
+### Review Terraform before provisioning
+
+From the repository root:
+
+```bash
+terraform -chdir=terraform init
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan
+```
+
+Review the plan and estimated AWS costs before approving any infrastructure changes. Only if you intentionally want to provision or update the AWS infrastructure, run:
+
+```bash
+terraform -chdir=terraform apply
+```
+
+This project previously had its AWS infrastructure destroyed to avoid ongoing charges. These instructions document a future deployment; do not run `apply` unless you deliberately intend to create or update billable AWS resources.
 
 ## Connect to EKS
 

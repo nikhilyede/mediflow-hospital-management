@@ -17,6 +17,9 @@
 - Never commit `.env`, Kubernetes Secret values, passwords, API keys, database dumps, or private keys.
 - Kubernetes Secret values are base64-encoded by default, not encrypted merely because they are Secret objects. Enable encryption at rest and use an external secret manager for serious environments.
 - Rotate all example/demo credentials before use. Use HTTPS and secure cookies when deployed behind TLS.
+- Create the initial MediFlow administrator separately in each environment database. Use a unique password of at least 12 characters and store it in a secure password manager.
+- Keep AWS IAM credentials, Kubernetes access, and MediFlow application accounts separate. The EKS public endpoint CIDR allowlist restricts network access to the Kubernetes API; it does not replace AWS IAM permissions or MediFlow login and role checks.
+- Restrict the EKS public endpoint CIDR allowlist to the required public IP addresses. Avoid `0.0.0.0/0`; see the AWS EKS deployment guide for how to find and configure the administrator's public IPv4 address.
 - Back up PostgreSQL and test restores. Protect backups as sensitive data.
 - Restrict Jenkins credentials and Docker socket access. A privileged Docker agent is effectively host-privileged.
 - Keep dependencies and base images updated; review Trivy output and produce an SBOM for release builds.

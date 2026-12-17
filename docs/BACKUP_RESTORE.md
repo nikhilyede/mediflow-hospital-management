@@ -181,7 +181,31 @@ you no longer need it:
     minikube kubectl -- exec -n mediflow mediflow-postgres-0 -- sh -c \
       'dropdb -U "$POSTGRES_USER" mediflow_restore_test'
 
-## 5. Operational recommendations
+## 5. AWS RDS backup considerations
+
+The Terraform configuration for the AWS RDS PostgreSQL instance currently
+sets `backup_retention_period = 1`. This provides a one-day automated
+backup retention period; it is not a long-term backup strategy.
+
+The configuration also sets:
+
+- `skip_final_snapshot = true`: Terraform does not automatically create
+  a final snapshot when the RDS instance is deleted.
+- `deletion_protection = false`: RDS deletion protection is disabled.
+
+**Important:** Destroying the Terraform infrastructure without first
+creating and verifying a separate RDS snapshot can permanently delete
+the database and its data.
+
+Before destroying an environment with an active RDS instance, follow
+the snapshot creation and verification procedure in
+[AWS cleanup and RDS snapshot instructions](AWS_CLEANUP.md).
+
+Do not assume that the local Docker Compose or Minikube backup procedures
+in this guide back up the AWS RDS database. They operate on separate
+database instances.
+
+## 6. Operational recommendations
 
 - Keep multiple dated backups in a protected location.
 - Store important copies outside the development machine.

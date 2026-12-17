@@ -28,24 +28,18 @@ pipeline {
 
         stage('Configure AWS and EKS') {
             steps {
-                withCredentials([
-                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
-                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
-                ]) {
-                    sh '''
-                        set -eu
-                        mkdir -p "$(dirname "$KUBECONFIG")"
-                        chmod 700 "$(dirname "$KUBECONFIG")"
-
-                        aws sts get-caller-identity
-                        aws eks update-kubeconfig \
-                          --region "$AWS_DEFAULT_REGION" \
-                          --name "$EKS_CLUSTER" \
-                          --kubeconfig "$KUBECONFIG"
-
-                        kubectl get pods -n "$K8S_NAMESPACE"
-                    '''
-                }
+                sh '''
+                    set -eu
+                    unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+                    mkdir -p "$(dirname "$KUBECONFIG")"
+                    chmod 700 "$(dirname "$KUBECONFIG")"
+                    aws sts get-caller-identity
+                    aws eks update-kubeconfig \
+                      --region "$AWS_DEFAULT_REGION" \
+                      --name "$EKS_CLUSTER" \
+                      --kubeconfig "$KUBECONFIG"
+                    kubectl get pods -n "$K8S_NAMESPACE"
+                '''
             }
         }
 
@@ -53,7 +47,7 @@ pipeline {
             steps {
                 sh '''
                     docker build --pull --no-cache \
-                      -t ${IMAGE_NAME}:${BUILD_NUMBER} .
+                      -t "${IMAGE_NAME}:${BUILD_NUMBER}" .
                 '''
             }
         }
@@ -63,7 +57,7 @@ pipeline {
                 sh '''
                     docker run --rm \
                       --entrypoint python \
-                      ${IMAGE_NAME}:${BUILD_NUMBER} \
+                      "${IMAGE_NAME}:${BUILD_NUMBER}" \
                       -m pytest -q -p no:cacheprovider
                 '''
             }
@@ -72,10 +66,8 @@ pipeline {
         stage('Trivy filesystem scan') {
             steps {
                 sh '''
-                    trivy fs \
-                      --exit-code 1 \
-                      --severity HIGH,CRITICAL \
-                      --ignore-unfixed .
+                    trivy fs --exit-code 1 \
+                      --severity HIGH,CRITICAL --ignore-unfixed .
                 '''
             }
         }
@@ -83,73 +75,57 @@ pipeline {
         stage('Trivy image scan') {
             steps {
                 sh '''
-                    trivy image \
-                      --exit-code 1 \
-                      --severity HIGH,CRITICAL \
-                      --ignore-unfixed \
-                      ${IMAGE_NAME}:${BUILD_NUMBER}
+                    trivy image --exit-code 1 \
+                      --severity HIGH,CRITICAL --ignore-unfixed \
+                      "${IMAGE_NAME}:${BUILD_NUMBER}"
                 '''
             }
         }
 
         stage('Push image to Amazon ECR') {
             steps {
-                withCredentials([
-                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
-                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
-                ]) {
-                    sh '''
-                        set -eu
-
-                        aws ecr get-login-password --region "$AWS_DEFAULT_REGION" \
-                          | docker login \
-                              --username AWS \
-                              --password-stdin "$ECR_REGISTRY"
-
-                        docker push "${IMAGE_NAME}:${BUILD_NUMBER}"
-                    '''
-                }
+                sh '''
+                    set -eu
+                    aws ecr get-login-password --region "$AWS_DEFAULT_REGION" \
+                      | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+                    docker push "${IMAGE_NAME}:${BUILD_NUMBER}"
+                '''
             }
         }
 
         stage('Deploy to Amazon EKS') {
             steps {
-                withCredentials([
-                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
-                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
-                ]) {
-                    sh '''
-                        set -eu
+                sh '''
+                    set -eu
+                    RDS_ENDPOINT=$(aws rds describe-db-instances \
+                      --db-instance-identifier mediflow-postgres \
+                      --query 'DBInstances[0].Endpoint.Address' \
+                      --output text)
 
-                        kubectl get secret mediflow-secrets \
-                          -n "$K8S_NAMESPACE"
+                    test -n "$RDS_ENDPOINT"
+                    test "$RDS_ENDPOINT" != "None"
 
-                        helm upgrade --install mediflow ./helm/mediflow \
-                          --namespace "$K8S_NAMESPACE" \
-                          -f ./helm/mediflow/values-aws.yaml \
-                          --set image.repository="$IMAGE_NAME" \
-                          --set image.tag="$BUILD_NUMBER" \
-                          --set image.pullPolicy=IfNotPresent \
-                          --wait \
-                          --timeout 5m
+                    kubectl get secret mediflow-secrets -n "$K8S_NAMESPACE"
 
-                        kubectl rollout status deployment/mediflow \
-                          -n "$K8S_NAMESPACE" \
-                          --timeout=180s
-                    '''
-                }
+                    helm upgrade --install mediflow ./helm/mediflow \
+                      --namespace "$K8S_NAMESPACE" \
+                      -f ./helm/mediflow/values-aws.yaml \
+                      --set image.repository="$IMAGE_NAME" \
+                      --set image.tag="$BUILD_NUMBER" \
+                      --set image.pullPolicy=IfNotPresent \
+                      --set-string database.host="$RDS_ENDPOINT" \
+                      --wait --timeout 5m
+
+                    kubectl rollout status deployment/mediflow \
+                      -n "$K8S_NAMESPACE" --timeout=180s
+                '''
             }
         }
 
         stage('Health verification') {
             steps {
-                withCredentials([
-                    string(credentialsId: 'aws-access-key-id', variable: 'AWS_ACCESS_KEY_ID'),
-                    string(credentialsId: 'aws-secret-access-key', variable: 'AWS_SECRET_ACCESS_KEY')
-                ]) {
-                    sh '''
+                sh '''
                     set -eu
-
                     kubectl port-forward \
                       -n "$K8S_NAMESPACE" \
                       deployment/mediflow 18081:8000 \
@@ -170,8 +146,7 @@ pipeline {
                     cat /tmp/mediflow-ci-port-forward.log
                     echo "Health verification failed."
                     exit 1
-                    '''
-                }
+                '''
             }
         }
     }

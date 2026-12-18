@@ -1,8 +1,10 @@
 # MediFlow — End-to-End DevOps Project
 
-MediFlow is an end-to-end DevOps portfolio project demonstrating how a Flask application can be built, tested, security-scanned, containerized, deployed, and monitored using modern DevOps tools.
+MediFlow is a Flask-based Hospital Management System developed to demonstrate how modern DevOps practices can be applied to a real-world application. It combines hospital workflow management with automated CI/CD, containerization, infrastructure as code, Kubernetes orchestration, security scanning and monitoring.
 
-The primary cloud deployment architecture uses **AWS EKS, Amazon ECR, Terraform, Jenkins, Docker, Helm, Trivy, Prometheus, and Grafana**. Docker Compose and local Python provide environments for application development and testing.
+The application includes patient and doctor management, appointment scheduling, role-based access, billing, invoices, payment tracking and a service catalogue with GST support.
+
+The DevOps platform uses **AWS EKS, Amazon ECR, Terraform, Jenkins, Docker, Helm, Trivy, Prometheus and Grafana**. Docker Compose and local Python provide environments for development and testing.
 
 > **Educational project:** Use fictional records only. Never enter real patient information or use this application for clinical decisions. MediFlow is not a certified healthcare or billing system.
 
@@ -79,7 +81,7 @@ The AWS deployment uses:
 - AWS Load Balancer Controller to provision an Application Load Balancer.
 - Terraform to provision and manage AWS infrastructure.
 
-**AWS deployment status:** The deployment configuration is maintained in this repository, but AWS infrastructure is not assumed to be running. Provisioning AWS resources can incur charges.
+**AWS deployment status:** The AWS EKS environment was verified as running on 18 December 2026. AWS resources may incur ongoing charges; see the [AWS Cleanup Guide](docs/AWS_CLEANUP.md) before retiring the environment.
 
 ### Deployment procedure
 
@@ -165,12 +167,13 @@ The Jenkins agent requires:
 - Trivy
 - curl
 
-Configure the AWS credentials in Jenkins Credentials using the IDs expected by the Jenkinsfile:
+The current Jenkins EC2 instance uses the IAM instance profile `mediflow-jenkins-ec2-role` for AWS authentication.
 
-- `aws-access-key-id`
-- `aws-secret-access-key`
+AWS CLI obtains temporary credentials from the EC2 instance role. Do not configure static AWS access keys in Jenkins Credentials for this deployment.
 
-Use a dedicated IAM identity with the required ECR permissions and EKS access. AWS authentication alone does not automatically grant Kubernetes deployment permissions.
+The repository also contains a legacy IAM user named `mediflow-jenkins` in `terraform/jenkins.tf`. It is not used by the current Jenkins EC2 pipeline.
+
+AWS authentication and EKS authorization are configured separately. The EC2 role must have the required ECR permissions and EKS access.
 
 **Important:** Terraform infrastructure provisioning is separate from the Jenkins application pipeline. Jenkins deploys application updates to existing infrastructure; it does not run `terraform apply`.
 
@@ -179,7 +182,6 @@ See the [Jenkins CI/CD Guide](docs/JENKINS.md) for configuration and deployment 
 ## Infrastructure provisioning with Terraform
 
 Terraform manages the AWS infrastructure required by MediFlow.
-
 The configuration in the `terraform/` directory defines:
 
 - Amazon VPC and public/private subnets.
@@ -189,6 +191,7 @@ The configuration in the `terraform/` directory defines:
 - Private Amazon RDS PostgreSQL database.
 - EKS cluster and worker node IAM roles.
 - OIDC provider and IAM permissions for the AWS Load Balancer Controller.
+- Jenkins EC2 instance, IAM role, instance profile and security group.
 
 Terraform commands and infrastructure provisioning instructions are documented in the [AWS EKS Deployment Guide](docs/AWS_EKS_DEPLOYMENT.md).
 
@@ -327,11 +330,10 @@ The following screenshots demonstrate the project's DevOps implementation.
 - [Local Python Development](docs/LOCAL_SETUP.md)
 
 ## Important notes
-
+- The AWS deployment is currently running. Follow the AWS cleanup guide when you want to retire the environment and stop ongoing infrastructure charges.
 - This is an educational DevOps portfolio project, not a production-certified healthcare platform.
 - The documented AWS deployment is a learning environment, not a highly available production system.
 - The current application endpoint uses HTTP. HTTPS requires a domain and TLS certificate configuration.
-- AWS infrastructure is not assumed to be running.
 - Review AWS costs and follow the cleanup guide when finished.
 - Create and verify an RDS snapshot before destroying infrastructure if database data must be retained.
 - Never commit credentials, `.env` files, Terraform state, or sensitive configuration.

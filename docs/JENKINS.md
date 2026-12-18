@@ -48,73 +48,25 @@ trivy --version
 curl --version
 ```
 
-## 3. Provision Jenkins AWS permissions
+## 3. Configure Jenkins AWS IAM role authentication
 
-The Terraform configuration in `terraform/jenkins.tf` creates a dedicated IAM user named `mediflow-jenkins`.
+The current deployment runs Jenkins on a dedicated EC2 instance with an attached IAM instance profile. Jenkins receives temporary AWS credentials from the EC2 instance role. Long-lived AWS access keys are not required.
 
-Its permissions include:
+The active configuration is defined in `terraform/jenkins-ec2.tf`. The role is `mediflow-jenkins-ec2-role`. Its permissions include ECR image pushes, EKS deployment in the `default` namespace, RDS description and Secrets Manager access. Systems Manager connectivity is provided by the attached `AmazonSSMManagedInstanceCore` policy.
 
-- Authenticate to Amazon ECR.
-- Push images to the MediFlow ECR repository.
-- Describe the MediFlow EKS cluster.
-- Access the EKS cluster through an EKS access entry.
-- Perform administrative operations within the Kubernetes `default` namespace through the associated EKS access policy.
+Verify the AWS identity from the Jenkins agent using `aws sts get-caller-identity`.
 
-The EKS access policy is namespace-scoped. It does not grant Jenkins cluster-wide Kubernetes administrator access.
+### Important IAM distinction
 
-Provision the Terraform infrastructure before configuring Jenkins credentials. See the [AWS EKS Deployment Guide](AWS_EKS_DEPLOYMENT.md).
+The repository also contains a separate IAM user named `mediflow-jenkins` in `terraform/jenkins.tf`. This is a legacy configuration. The current Jenkins EC2 pipeline uses the EC2 instance role, not this IAM user. Do not create access keys or configure static AWS credentials for the current pipeline.
 
-### Create the IAM access key
+## 4. Access and administer Jenkins
 
-After Terraform has created the IAM user:
+The Jenkins EC2 instance is administered through AWS Systems Manager Session Manager. Start a port-forwarding session using `aws ssm start-session` with the `AWS-StartPortForwardingSession` document, remote port `8080` and local port `8080`.
 
-1. Sign in to the AWS Management Console.
-2. Open **IAM**.
-3. Select **Users**.
-4. Open `mediflow-jenkins`.
-5. Select **Security credentials**.
-6. Under **Access keys**, choose **Create access key**.
-7. Select the appropriate use case for your Jenkins environment.
-8. Complete the creation process.
-9. Securely save the access key ID and secret access key.
+Keep the session open and visit `http://localhost:8080`. Do not expose the Jenkins management interface publicly.
 
-AWS displays the secret access key only when it is created. Store it securely.
-
-Do not use the Terraform deployment administrator's access keys as Jenkins credentials. Use the dedicated `mediflow-jenkins` identity.
-
-If Jenkins runs on AWS infrastructure with a suitable IAM role, prefer temporary role credentials instead of long-lived access keys.
-
-## 4. Configure Jenkins credentials
-
-Open the Jenkins dashboard.
-
-Navigate to:
-
-**Manage Jenkins → Credentials → System → Global credentials → Add Credentials**
-
-Create the following two credentials.
-
-### AWS access key ID
-
-| Field | Value |
-|---|---|
-| Kind | Secret text |
-| Secret | IAM access key ID |
-| ID | `aws-access-key-id` |
-| Description | MediFlow Jenkins AWS access key ID |
-
-### AWS secret access key
-
-| Field | Value |
-|---|---|
-| Kind | Secret text |
-| Secret | IAM secret access key |
-| ID | `aws-secret-access-key` |
-| Description | MediFlow Jenkins AWS secret access key |
-
-The credential IDs must match the IDs referenced in the `Jenkinsfile`.
-
-Do not paste credentials into the Jenkinsfile, repository, or build parameters.
+The Jenkins EC2 instance is provisioned with Git, Docker, AWS CLI, kubectl, Helm and Trivy.
 
 ## 5. Configure the Jenkins Pipeline job
 
@@ -235,17 +187,17 @@ http://YOUR_ALB_HOSTNAME/ready
 
 Verify that:
 
-- Both Jenkins credentials exist.
-- Their IDs exactly match the `Jenkinsfile`.
-- The access key belongs to `mediflow-jenkins`.
-- The access key is active.
+- The Jenkins EC2 instance has the correct IAM instance profile.
+- The Jenkins agent can obtain temporary AWS credentials.
+- The active AWS identity is `mediflow-jenkins-ec2-role`.
+- The EC2 instance role has the required AWS permissions.
 - The Jenkins agent can reach AWS APIs.
 
 ### EKS authorization failure
 
 Check that:
 
-- The Terraform EKS access entry exists for `mediflow-jenkins`.
+- The Terraform EKS access entry exists for `mediflow-jenkins-ec2-role`.
 - The EKS access policy association is active.
 - The required Kubernetes resources are in the `default` namespace.
 

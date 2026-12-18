@@ -2,7 +2,7 @@
 
 This guide explains how to provision the MediFlow AWS infrastructure, deploy the application to Amazon EKS, connect it to Amazon RDS PostgreSQL, and configure the initial administrator account.
 
-**Important:** AWS infrastructure can incur charges. This project previously had its AWS infrastructure destroyed to avoid ongoing costs. Do not run Terraform apply unless you intentionally want to provision AWS resources.
+**Important:** The MediFlow AWS deployment is currently running in the configured AWS account. AWS resources can incur ongoing charges. Check the actual resource state and estimated costs before provisioning or making infrastructure changes. Follow [AWS Cleanup Guide](AWS_CLEANUP.md) when you want to stop AWS charges.
 
 ## Architecture
 
@@ -324,29 +324,28 @@ Use Jenkins for subsequent application releases. Manual Helm deployment is usefu
 
 ## 9. Configure Jenkins CI/CD
 
-Terraform creates a dedicated IAM user named `mediflow-jenkins`.
+The current Jenkins deployment runs on a dedicated EC2 instance with an attached IAM instance profile. The EC2 role is named `mediflow-jenkins-ec2-role` and is defined in `terraform/jenkins-ec2.tf`.
 
-Its permissions include:
+Jenkins obtains temporary AWS credentials from the EC2 instance role. The current pipeline does not require long-lived AWS access keys or static AWS credentials in Jenkins Credentials.
 
-- Authentication to Amazon ECR.
-- Push permissions for the MediFlow ECR repository.
-- Permission to describe the MediFlow EKS cluster.
-- An EKS access entry with administrative permissions scoped to the `default` namespace.
+The role permissions support the pipeline operations, including ECR image pushes, EKS deployment in the `default` namespace, RDS description and the required Secrets Manager access.
 
-After Terraform has provisioned the infrastructure, create an access key for this IAM user through the AWS Console.
+The repository also contains a separate IAM user named `mediflow-jenkins` in `terraform/jenkins.tf`. This is a legacy configuration and is not the identity used by the current Jenkins EC2 pipeline.
 
-Store the access key ID and secret access key in Jenkins Credentials using the IDs expected by the Jenkinsfile:
+Verify the AWS identity from the Jenkins agent using:
 
-- `aws-access-key-id`
-- `aws-secret-access-key`
+```bash
+aws sts get-caller-identity
+```
 
-Do not generate or store access keys in Terraform.
+Configure the Jenkins Pipeline job to use the repository `Jenkinsfile`.
 
-Configure the Jenkins Pipeline job to use the repository's `Jenkinsfile`.
+Access the Jenkins management interface through AWS Systems Manager Session Manager port forwarding. Do not expose the Jenkins management interface publicly.
 
 See [Jenkins CI/CD Guide](JENKINS.md) for the complete setup and verification procedure.
 
-Terraform provisioning is separate from the Jenkins application deployment pipeline.
+Terraform infrastructure provisioning is separate from the Jenkins application deployment pipeline.
+
 
 ## 10. Verify application readiness
 

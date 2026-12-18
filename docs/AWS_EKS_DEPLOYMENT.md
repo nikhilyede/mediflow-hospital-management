@@ -330,7 +330,7 @@ Jenkins obtains temporary AWS credentials from the EC2 instance role. The curren
 
 The role permissions support the pipeline operations, including ECR image pushes, EKS deployment in the `default` namespace, RDS description and the required Secrets Manager access.
 
-The repository also contains a separate IAM user named `mediflow-jenkins` in `terraform/jenkins.tf`. This is a legacy configuration and is not the identity used by the current Jenkins EC2 pipeline.
+Jenkins uses the EC2 instance role for AWS authentication. No separate Jenkins IAM user or long-lived access keys are required.
 
 Verify the AWS identity from the Jenkins agent using:
 

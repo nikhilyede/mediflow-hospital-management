@@ -144,14 +144,15 @@ Jenkins automates the application delivery workflow using the repository's `Jenk
 The pipeline performs these stages:
 
 1. Checks out application source code from GitHub.
-2. Configures AWS credentials and connects to the EKS cluster.
+2. Configures AWS credentials and connects to the EKS cluster using the EC2 instance role.
 3. Builds the Docker image.
 4. Runs automated tests using Pytest.
 5. Scans the source filesystem using Trivy.
 6. Scans the Docker image using Trivy.
 7. Pushes the versioned image to Amazon ECR.
-8. Deploys the application to Amazon EKS using Helm.
-9. Verifies the Kubernetes rollout and application readiness.
+8. Retrieves deployment secrets from AWS Secrets Manager and provisions Kubernetes secrets.
+9. Deploys the application to Amazon EKS using Helm.
+10. Verifies the Kubernetes rollout and application readiness.
 
 The pipeline fails when Trivy detects fixable HIGH or CRITICAL vulnerabilities during filesystem or container image scans.
 
@@ -171,7 +172,6 @@ The current Jenkins EC2 instance uses the IAM instance profile `mediflow-jenkins
 
 AWS CLI obtains temporary credentials from the EC2 instance role. Do not configure static AWS access keys in Jenkins Credentials for this deployment.
 
-The repository also contains a legacy IAM user named `mediflow-jenkins` in `terraform/jenkins.tf`. It is not used by the current Jenkins EC2 pipeline.
 
 AWS authentication and EKS authorization are configured separately. The EC2 role must have the required ECR permissions and EKS access.
 

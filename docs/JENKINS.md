@@ -58,7 +58,7 @@ Verify the AWS identity from the Jenkins agent using `aws sts get-caller-identit
 
 ### Important IAM distinction
 
-The repository also contains a separate IAM user named `mediflow-jenkins` in `terraform/jenkins.tf`. This is a legacy configuration. The current Jenkins EC2 pipeline uses the EC2 instance role, not this IAM user. Do not create access keys or configure static AWS credentials for the current pipeline.
+The current Jenkins pipeline uses the EC2 instance role and does not require a separate IAM user or long-lived access keys. Do not configure static AWS credentials for this deployment.
 
 ## 4. Access and administer Jenkins
 

@@ -107,7 +107,7 @@ Before running the pipeline, verify that:
 
 - Terraform infrastructure has been provisioned successfully.
 - The EKS cluster and worker nodes are available.
-- The Jenkins IAM user and EKS access entry have been created.
+- The Jenkins EC2 instance has an attached IAM instance profile, and its IAM role has an EKS access entry.
 - The `mediflow` ECR repository exists.
 - The `mediflow-secrets` Kubernetes Secret exists in the `default` namespace.
 - `helm/mediflow/values-aws.yaml` contains the current RDS endpoint.

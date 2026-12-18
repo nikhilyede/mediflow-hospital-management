@@ -81,7 +81,7 @@ The AWS deployment uses:
 - AWS Load Balancer Controller to provision an Application Load Balancer.
 - Terraform to provision and manage AWS infrastructure.
 
-**AWS deployment status:** The AWS EKS environment was verified as running on 18 December 2026. AWS resources may incur ongoing charges; see the [AWS Cleanup Guide](docs/AWS_CLEANUP.md) before retiring the environment.
+**AWS deployment status:** The AWS EKS environment was successfully deployed and verified on 18 December 2026. It has since been destroyed to avoid ongoing infrastructure charges. See the [AWS EKS Deployment Guide](docs/AWS_EKS_DEPLOYMENT.md) to recreate it.
 
 ### Deployment procedure
 
@@ -330,7 +330,7 @@ The following screenshots demonstrate the project's DevOps implementation.
 - [Local Python Development](docs/LOCAL_SETUP.md)
 
 ## Important notes
-- The AWS deployment is currently running. Follow the AWS cleanup guide when you want to retire the environment and stop ongoing infrastructure charges.
+- AWS infrastructure is not currently provisioned. Follow the [AWS EKS Deployment Guide](docs/AWS_EKS_DEPLOYMENT.md) to deploy it again.
 - This is an educational DevOps portfolio project, not a production-certified healthcare platform.
 - The documented AWS deployment is a learning environment, not a highly available production system.
 - The current application endpoint uses HTTP. HTTPS requires a domain and TLS certificate configuration.

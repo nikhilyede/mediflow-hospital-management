@@ -112,7 +112,7 @@ def aws_secret(secret_id):
          "--output", "text"],
         check=True, capture_output=True, text=True
     )
-    value = result.stdout.rstrip("\n")
+    value = result.stdout.strip()
     if not value or value == "None":
         raise RuntimeError("AWS returned an empty secret.")
     return value
@@ -124,6 +124,7 @@ rds_result = subprocess.run(
      "--output", "text"],
     check=True, capture_output=True, text=True
 )
+
 rds_arn = rds_result.stdout.strip()
 if not rds_arn or rds_arn == "None":
     raise RuntimeError("RDS-managed secret ARN was not found.")
@@ -131,13 +132,14 @@ if not rds_arn or rds_arn == "None":
 app_key = aws_secret("mediflow/app-secret-key")
 rds_data = json.loads(aws_secret(rds_arn))
 db_password = rds_data.get("password")
+
 if not db_password:
     raise RuntimeError("RDS secret does not contain a password.")
 
 def b64(value):
     return base64.b64encode(value.encode("utf-8")).decode("ascii")
 
-manifest = "\n".join([
+manifest = chr(10).join([
     "apiVersion: v1",
     "kind: Secret",
     "metadata:",
@@ -154,6 +156,7 @@ subprocess.run(
     ["kubectl", "apply", "-f", "-"],
     input=manifest, check=True, text=True
 )
+
 print("Kubernetes deployment secrets provisioned successfully.")
 PYTHON
                 '''

@@ -10,7 +10,6 @@ postgres:
   enabled: false
 
 database:
-  host: mediflow-postgres.c8ps8ss2i09x.us-east-1.rds.amazonaws.com
   port: 5432
   name: mediflow
   user: mediflowadmin

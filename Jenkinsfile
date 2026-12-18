@@ -33,21 +33,6 @@ pipeline {
                     unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
                     mkdir -p "$(dirname "$KUBECONFIG")"
                     chmod 700 "$(dirname "$KUBECONFIG")"
-                    echo "========== PIPELINE AWS DIAGNOSTICS =========="
-                    echo "USER=$(whoami)"
-                    echo "HOME=$HOME"
-                    echo "PATH=$PATH"
-                    command -v aws
-                    aws --version
-                    env | grep -E "^(AWS_|HOME=|PATH=|HTTP_PROXY=|HTTPS_PROXY=|ALL_PROXY=)" | sed -E "s/(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)=.*/\\1=[REDACTED]/"
-                    echo "========== IMDS CHECK =========="
-                    TOKEN=$(curl --noproxy "*" -sS --connect-timeout 3 -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" http://169.254.169.254/latest/api/token || true)
-                    if [ -n "$TOKEN" ]; then
-                        echo "IMDS_TOKEN_OK"
-                        curl --noproxy "*" -sS --connect-timeout 3 -o /dev/null -w "ROLE_ENDPOINT_HTTP=%{http_code}\\n" -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/iam/security-credentials/mediflow-jenkins-ec2-role
-                    else
-                        echo "IMDS_TOKEN_FAILED"
-                    fi
                     echo "========== AWS IDENTITY =========="
                     aws sts get-caller-identity
                     aws eks update-kubeconfig \
@@ -109,6 +94,72 @@ pipeline {
             }
         }
 
+        stage('Provision Kubernetes secrets') {
+            steps {
+                sh '''
+                    set -eu
+                    python3 - <<'PYTHON'
+import base64
+import json
+import subprocess
+
+def aws_secret(secret_id):
+    result = subprocess.run(
+        ["aws", "secretsmanager", "get-secret-value",
+         "--region", "us-east-1",
+         "--secret-id", secret_id,
+         "--query", "SecretString",
+         "--output", "text"],
+        check=True, capture_output=True, text=True
+    )
+    value = result.stdout.rstrip("\n")
+    if not value or value == "None":
+        raise RuntimeError("AWS returned an empty secret.")
+    return value
+
+rds_result = subprocess.run(
+    ["aws", "rds", "describe-db-instances",
+     "--db-instance-identifier", "mediflow-postgres",
+     "--query", "DBInstances[0].MasterUserSecret.SecretArn",
+     "--output", "text"],
+    check=True, capture_output=True, text=True
+)
+rds_arn = rds_result.stdout.strip()
+if not rds_arn or rds_arn == "None":
+    raise RuntimeError("RDS-managed secret ARN was not found.")
+
+app_key = aws_secret("mediflow/app-secret-key")
+rds_data = json.loads(aws_secret(rds_arn))
+db_password = rds_data.get("password")
+if not db_password:
+    raise RuntimeError("RDS secret does not contain a password.")
+
+def b64(value):
+    return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+manifest = "\n".join([
+    "apiVersion: v1",
+    "kind: Secret",
+    "metadata:",
+    "  name: mediflow-secrets",
+    "  namespace: default",
+    "type: Opaque",
+    "data:",
+    "  secret-key: " + b64(app_key),
+    "  postgres-password: " + b64(db_password),
+    ""
+])
+
+subprocess.run(
+    ["kubectl", "apply", "-f", "-"],
+    input=manifest, check=True, text=True
+)
+print("Kubernetes deployment secrets provisioned successfully.")
+PYTHON
+                '''
+            }
+        }
+
         stage('Deploy to Amazon EKS') {
             steps {
                 sh '''
@@ -121,7 +172,6 @@ pipeline {
                     test -n "$RDS_ENDPOINT"
                     test "$RDS_ENDPOINT" != "None"
 
-                    kubectl get secret mediflow-secrets -n "$K8S_NAMESPACE"
 
                     helm upgrade --install mediflow ./helm/mediflow \
                       --namespace "$K8S_NAMESPACE" \

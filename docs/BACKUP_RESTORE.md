@@ -176,7 +176,7 @@ the AWS RDS database. They are separate database instances.
 ## Persistent storage
 
 Docker Compose stores PostgreSQL data in the `postgres_data` volume.
-Kubernetes stores PostgreSQL data in a persistent volume claim.
+The optional Helm-managed PostgreSQL deployment stores data in a persistent volume claim (PVC) requesting the configured storage size (2Gi by default). It is created only when `postgres.enabled` is true. The AWS deployment sets `postgres.enabled: false` and uses Amazon RDS instead.
 
 A logical database dump is an independent backup. It does not replace
 persistent storage or a tested disaster-recovery strategy.

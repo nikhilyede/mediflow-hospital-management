@@ -5,11 +5,11 @@
 - Password hashes use Werkzeug's password hashing helpers; plaintext passwords are not stored.
 - Flask-Login protects application pages and the JSON summary route.
 - Flask-WTF CSRF protection is enabled for forms.
-- Session cookies are HTTP-only and SameSite=Lax. Enable `SESSION_COOKIE_SECURE=true` only when serving over HTTPS. Production mode rejects the built-in development secret.
+- Session cookies are HTTP-only and SameSite=Lax. Enable `SESSION_COOKIE_SECURE=true` only when serving over HTTPS. Production mode rejects the built-in development secret; operators must provide a strong secret at runtime.
 - Docker runs as a non-root user; Kubernetes drops Linux capabilities, disables privilege escalation, uses a read-only root filesystem, and defines CPU/memory requests and limits.
-- PostgreSQL is internal to the Compose/Kubernetes network and uses persistent storage.
+- Docker Compose PostgreSQL is accessible only through its internal backend network. The optional chart-managed Kubernetes PostgreSQL uses an internal headless ClusterIP service and persistent storage. The AWS deployment disables chart-managed PostgreSQL and uses encrypted, non-public Amazon RDS.
 - Jenkins CI/CD runs Trivy filesystem and container-image scans and fails the pipeline when configured HIGH or CRITICAL vulnerabilities are detected, subject to Trivy's scan database and configuration.
-- `/metrics` contains aggregate operational counts only; restrict network access to monitoring systems.
+- `/metrics` exposes aggregate operational counts only, but the current AWS Ingress routes all application paths to the service. Restrict this endpoint to monitoring systems before treating it as an internal-only endpoint.
 
 ## Required operator practices
 

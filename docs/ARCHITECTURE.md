@@ -35,10 +35,10 @@ These databases are independent instances. Data written in SQLite, Compose Postg
 
 Docker Compose PostgreSQL uses a named Docker volume. AWS database persistence is managed by Amazon RDS and its backup configuration.
 
-The Kubernetes Prometheus and Grafana deployments currently use `emptyDir` storage. Their monitoring history can be lost when their pods are recreated. This is separate from application database persistence.
+The Kubernetes Prometheus and Grafana deployments use separate 1Gi PersistentVolumeClaims (`prometheus-data` and `grafana-data`) mounted by their respective deployments. These claims provide persistent storage across pod recreation, but they do not replace a backup strategy for monitoring data. This is separate from application database persistence.
 
-The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts. This command creates missing tables and applies limited, additive `is_active` column updates to the user, patient, and doctor tables when needed; it preserves existing rows. It is not a general-purpose database migration framework and does not handle arbitrary schema changes. Back up the relevant database before upgrades or intentional data transfers.
+The application entrypoint runs `flask --app run.py init-db` before Gunicorn starts. This command creates missing tables and applies limited, additive schema changes when needed: `is_active` columns to the user, patient, and doctor tables, and a `session_version` column to the user table. Existing records are preserved. It is not a general-purpose database migration framework and does not handle arbitrary schema changes. Back up the relevant database before upgrades or intentional data transfers.
 
 ## Trust boundaries
 
-The browser is untrusted. Form values must be validated server-side. The metrics endpoint is intended for internal monitoring. PostgreSQL is not published as a public application service; the AWS RDS database is deployed in private subnets. Secrets must be injected at runtime and must never be committed to the repository.
+The browser is untrusted, and form values must be validated server-side. The `/metrics` endpoint exposes application health and aggregate record counts only; however, the current AWS Ingress routes all application paths to the service, so this endpoint is not restricted to internal monitoring at the Ingress layer. PostgreSQL is not published as a public application service; AWS RDS is deployed in private subnets. Secrets must be injected at runtime and must never be committed to the repository.
